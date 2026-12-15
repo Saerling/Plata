@@ -67,6 +67,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.biometric:biometric:1.1.0")
+    // biometric trae fragment 1.2.5, que choca con los códigos de resultado de activity 1.9.
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // Lectura de recibos sin enviar la foto a ningún servidor (el modelo lo provee Google Play services).
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")

@@ -41,15 +41,24 @@ object Stats {
             catBudgets > 0 -> catBudgets
             else -> max(income, prevIncome)
         }
-        val upcoming = s.recurring.filter { it.active && it.kind == Kind.EXPENSE && it.next in now until end }.sumOf { it.amount } +
+        // Cada fecha que falte antes del corte cuenta (un pago semanal puede caer 4 veces).
+        val upcoming = s.recurring.filter { it.active && it.kind == Kind.EXPENSE }.sumOf { r ->
+            var n = 0L; var t = r.next
+            while (t < end && n < 40) { if (t >= now) n++; t = Dates.next(t, r.period) }
+            n * r.amount
+        } +
             s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
         val left = budget - expense - upcoming
-        val daysLeft = max(1, ((end - Dates.startOfDay(now)) / Dates.DAY).toInt())
+        val today0 = Dates.startOfDay(now)
+        val daysLeft = max(1, ((end - today0) / Dates.DAY).toInt())
+        // Lo de hoy se descuenta entero del cupo de hoy, no repartido entre los días que faltan.
+        val spentToday = expenses.filter { it.ts >= today0 }.sumOf { it.amount }
+        val safeToday = max(0, (budget - (expense - spentToday) - upcoming) / daysLeft - spentToday)
         val byCat = expenses.groupBy { it.category }.map { (name, l) ->
             val c = s.cat(name); CatSum(c, l.sumOf { it.amount }, l.size, c.budget)
         }.sortedByDescending { it.total }
         val ants = expenses.filter { it.category == "Gasto hormiga" || it.amount <= st.antLimit }
-        return Summary(start, end, income, expense, budget, upcoming, if (budget > 0) max(0, left / daysLeft) else 0, left, daysLeft,
+        return Summary(start, end, income, expense, budget, upcoming, if (budget > 0) safeToday else 0, left, daysLeft,
             if (budget > 0) (expense.toFloat() / budget).coerceIn(0f, 1.5f) else 0f, byCat, ants.sumOf { it.amount }, ants.size, prevExpense)
     }
 

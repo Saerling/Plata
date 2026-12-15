@@ -31,12 +31,13 @@ object Notifier {
             })
     }
 
-    fun detected(ctx: Context, t: Tx) {
+    fun detected(ctx: Context, t: Tx, hide: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         channel(ctx)
         val verb = if (t.kind == Kind.INCOME) "Recibiste" else "Pagaste"
         val where = t.merchant.ifBlank { t.account }
-        val text = "$verb ${Money.fmt(t.amount)}${if (where.isNotBlank()) " · $where" else ""} · ${t.category}"
+        val amount = if (hide) "$ ••••" else Money.fmt(t.amount)
+        val text = "$verb $amount${if (where.isNotBlank()) " · $where" else ""} · ${t.category}"
         val open = PendingIntent.getActivity(ctx, t.id.toInt(), Intent(ctx, MainActivity::class.java).putExtra("tx", t.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(ctx, CH)
@@ -48,6 +49,9 @@ object Notifier {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setColor(0xFF2FA36B.toInt())
+            // En la pantalla de bloqueo no se ve el monto ni el comercio.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Plata").setContentText("Nuevo movimiento detectado").build())
         if (t.pending) {
             b.addAction(0, if (t.kind == Kind.INCOME) "Agregar ingreso" else "Agregar gasto", action(ctx, t.id, ActionReceiver.ADD))
             b.addAction(0, "Ignorar", action(ctx, t.id, ActionReceiver.IGNORE))
@@ -68,9 +72,11 @@ class ActionReceiver : BroadcastReceiver() {
         val repo = PlataApp.instance.repo
         val pr = goAsync()
         Thread {
-            repo.byId(id)?.let { if (intent.action == ADD) repo.confirm(it) else repo.delete(it.id) }
-            NotificationManagerCompat.from(ctx).cancel(id.toInt())
-            pr.finish()
+            try {
+                repo.load()
+                repo.byId(id)?.let { t -> repo.blocking { if (intent.action == ADD) confirm(t) else delete(t.id) } }
+                NotificationManagerCompat.from(ctx).cancel(id.toInt())
+            } finally { pr.finish() }
         }.start()
     }
 }

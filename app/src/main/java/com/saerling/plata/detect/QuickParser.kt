@@ -15,6 +15,7 @@ object QuickParser {
     private val split = Regex("\\n|;|,\\s+|\\s+y\\s+(?=\\D*\\d)")
     private val amount = Regex("([+-])?\\s?\\$?\\s?(\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d+)?)\\s?(k|mil|lucas|luquitas|m|millones|millón|millon|palos?)?\\b", RegexOption.IGNORE_CASE)
     private val incomeWords = Regex("\\b(salario|sueldo|n[oó]mina|me pagaron|recib[ií]|ingreso|venta|vend[ií]|gan[eé]|me consignaron|me enviaron|me transfirieron|reembolso|prima|bono)\\b", RegexOption.IGNORE_CASE)
+    private val spaces = Regex("\\s+")
     private val weekdays = listOf("domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado")
 
     fun parse(input: String, now: Long = System.currentTimeMillis()): List<Draft> =
@@ -32,7 +33,7 @@ object QuickParser {
             else -> Kind.EXPENSE
         }
         val ts = dateOf(piece, now)
-        val text = piece.removeRange(m.range).replace(dateWords, " ").replace(Regex("\\s+"), " ").trim(' ', '-', ':', '.', '$')
+        val text = piece.replaceRange(m.range, " ").replace(dateWords, " ").replace(spaces, " ").trim(' ', '-', ':', '.', '$', '+')
         return Draft(v, kind, text.replaceFirstChar { it.titlecase(Locale("es")) }, ts)
     }
 
@@ -107,11 +108,21 @@ object Categorizer {
         val l = " " + text.lowercase(Locale.ROOT) + " "
         learned[key(text)]?.let { return it }
         learned.entries.firstOrNull { it.key.length >= 4 && l.contains(it.key) }?.let { return it.value }
-        for ((k, cat) in keywords) {
-            if (l.contains(k) && ((kind == Kind.INCOME) == (cat in incomeCats))) return cat
+        for ((rx, cat) in compiled(keywords)) {
+            if ((kind == Kind.INCOME) == (cat in incomeCats) && rx.containsMatchIn(l)) return cat
         }
         if (kind == Kind.INCOME) return if (Regex("(transfer|envi|recibiste)").containsMatchIn(l)) "Transferencias recibidas" else "Otros ingresos"
         return if (Regex("(transfer|enviaste|envio)").containsMatchIn(l)) "Transferencias" else "Otros"
+    }
+
+    @Volatile private var cache: Pair<List<Pair<String, String>>, List<Pair<Regex, String>>>? = null
+
+    /** Cada palabra clave debe empezar palabra («ara» no casa con «Paramount»); las más largas primero. */
+    private fun compiled(k: List<Pair<String, String>>): List<Pair<Regex, String>> {
+        cache?.let { if (it.first === k) return it.second }
+        val c = k.sortedByDescending { it.first.length }.map { Regex("(?<![\\p{L}0-9])" + Regex.escape(it.first.trim()) + if (it.first.length <= 4) "(?![\\p{L}])" else "") to it.second }
+        cache = k to c
+        return c
     }
 
     fun key(merchant: String): String = merchant.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9áéíóúñ ]"), "").trim()

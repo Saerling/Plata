@@ -46,6 +46,18 @@ class ParserTest {
         assertNull(p("com.todo1.mobile", "Bancolombia: Compra rechazada por $80.000 en AMAZON"))
     }
 
+    @Test fun formatosVarios() {
+        val a = p("com.nequi.MobileApp", "MARIA GOMEZ te envió $30.000", "Nequi")!!
+        assertEquals(Kind.INCOME, a.kind)
+        val b = p("com.davivienda.daviviendaapp", "Davivienda: Compra aprobada por $45.000 en UBER *TRIP 12:15. Codigo de autorizacion 778899")!!
+        assertEquals(Kind.EXPENSE, b.kind); assertEquals(45000L, b.amount); assertEquals("Uber *trip", b.merchant)
+        val c = p("com.todo1.mobile", "Bancolombia: Abono a tu tarjeta de credito *1234 por $500.000. Tu saldo disponible es $2.000.000.")!!
+        assertEquals(Kind.EXPENSE, c.kind); assertEquals("Pago de tarjeta", c.method)
+        assertEquals(false, c.raw.contains("1234")); assertEquals(false, c.raw.contains("2.000.000"))
+        val d = p("com.google.android.apps.messaging", "Bancolombia: Recibiste una transferencia por $250.000 de CARLOS RUIZ en tu cuenta *9876", "85540")!!
+        assertEquals(Kind.INCOME, d.kind); assertEquals("Carlos Ruiz", d.merchant)
+    }
+
     @Test fun texto() {
         val l = QuickParser.parse("almuerzo 18000, uber 12.500 ayer\n+ salario 2,5M\ncafé 4k")
         assertEquals(4, l.size)

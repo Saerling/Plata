@@ -169,7 +169,7 @@ private fun Toggle(title: String, sub: String, value: Boolean, onChange: (Boolea
             Text(sub, style = T.small, color = p.muted)
         }
         Spacer(Modifier.width(10.dp))
-        Switch(value, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = Color.White, uncheckedTrackColor = p.surface2, uncheckedBorderColor = p.line))
+        Switch(value, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = Color.White, uncheckedTrackColor = p.surface2, uncheckedBorderColor = p.line, uncheckedThumbColor = p.faint))
     }
 }
 

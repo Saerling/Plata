@@ -50,6 +50,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "plata.db", null, 1) {
         try { list.forEach { db.insert("tx", null, txValues(it)) }; db.setTransactionSuccessful() } finally { db.endTransaction() }
     }
 
+    fun inTransaction(block: () -> Unit) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try { block(); db.setTransactionSuccessful() } finally { db.endTransaction() }
+    }
+
     fun deleteTx(id: Long) { writableDatabase.delete("tx", "id=?", arrayOf(id.toString())) }
 
     fun categories(): List<Category> = query("SELECT name,emoji,color,kind,budget FROM cat ORDER BY pos") { c ->

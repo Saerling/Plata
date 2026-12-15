@@ -7,6 +7,9 @@ import com.saerling.plata.detect.Draft
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -48,7 +51,9 @@ data class Snapshot(
 class Repo(private val ctx: Context) {
     private val db = Db(ctx)
     private val prefs = ctx.getSharedPreferences("plata", Context.MODE_PRIVATE)
-    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    /** Un solo hilo para toda escritura: sin carreras entre la app, el lector y los botones de la notificación. */
+    private val one = Executors.newSingleThreadExecutor { r -> Thread(r, "plata-db").apply { priority = Thread.NORM_PRIORITY - 1 } }.asCoroutineDispatcher()
+    private val io = CoroutineScope(SupervisorJob() + one)
     private val _state = MutableStateFlow(Snapshot(settings = readSettings()))
     val state: StateFlow<Snapshot> = _state
     @Volatile private var loading = false
@@ -56,7 +61,7 @@ class Repo(private val ctx: Context) {
     fun load() {
         if (_state.value.loaded || loading) return
         loading = true
-        io.launch { applyRecurring(); reload() }
+        io.launch { if (!_state.value.loaded) { applyRecurring(); reload() } }
     }
 
     private fun reload() {
@@ -65,6 +70,9 @@ class Repo(private val ctx: Context) {
     }
 
     private fun write(block: () -> Unit) = io.launch { block(); reload() }
+
+    /** Para receptores que deben esperar a que quede guardado antes de terminar. */
+    fun blocking(block: Repo.() -> kotlinx.coroutines.Job) = runBlocking { block().join() }
 
     // ---------- Ajustes ----------
     private fun readSettings() = Settings(
@@ -114,21 +122,27 @@ class Repo(private val ctx: Context) {
     fun importAll(list: List<Tx>) = write { db.insertMany(list) }
 
     /** Llega desde el lector de notificaciones. Devuelve el movimiento guardado, o null si era repetido. */
-    fun onDetected(d: Detected): Tx? {
-        val snap = if (_state.value.loaded) _state.value else Snapshot(db.allTx(), db.categories(), db.rules(), settings = readSettings(), loaded = true)
+    fun onDetected(d: Detected): Tx? = runBlocking(one) {
+        if (!_state.value.loaded) { applyRecurring(); reload() }
+        val snap = _state.value
         val now = System.currentTimeMillis()
-        // La misma compra suele avisar dos veces (app del banco + SMS): se toma una sola.
-        val dup = snap.txs.asSequence().takeWhile { it.ts > now - 15 * 60_000 }.any { it.amount == d.amount && it.kind == d.kind }
-        if (dup) return null
+        // El mismo pago suele avisar dos veces (app del banco + SMS del mismo banco): se toma una sola.
+        val dup = snap.txs.asSequence().takeWhile { it.ts > now - 15 * 60_000 }
+            .any { it.amount == d.amount && it.kind == d.kind && (it.account == d.bank || it.source != Source.NOTIF) && it.source == Source.NOTIF }
+        if (dup) return@runBlocking null
         val inc = snap.cats.filter { it.kind == Kind.INCOME }.map { it.name }.toSet()
-        val cat = Categorizer.guess(d.merchant.ifBlank { d.raw }, d.kind, snap.rules, Defaults.keywords, inc).let {
-            if (d.kind == Kind.EXPENSE && it == "Otros" && d.amount <= snap.settings.antLimit) "Gasto hormiga" else it
+        val cat = when {
+            d.method == "Pago de tarjeta" -> "Transferencias"
+            else -> Categorizer.guess(d.merchant.ifBlank { d.raw }, d.kind, snap.rules, Defaults.keywords, inc).let {
+                if (d.kind == Kind.EXPENSE && it == "Otros" && d.amount <= snap.settings.antLimit) "Gasto hormiga" else it
+            }
         }
         val t = Tx(amount = d.amount, kind = d.kind, category = cat, merchant = d.merchant, ts = now, source = Source.NOTIF,
-            account = d.bank, method = d.method, pending = !snap.settings.autoConfirm, raw = d.raw)
+            account = d.bank, method = d.method, pending = !snap.settings.autoConfirm || d.method == "USD",
+            note = if (d.method == "USD") "Monto en dólares: revísalo" else "", raw = d.raw)
         val id = db.upsertTx(t)
         reload()
-        return t.copy(id = id)
+        t.copy(id = id)
     }
 
     fun byId(id: Long): Tx? = _state.value.txs.firstOrNull { it.id == id } ?: db.allTx().firstOrNull { it.id == id }
@@ -143,7 +157,7 @@ class Repo(private val ctx: Context) {
     fun wipe() = write { db.wipe() }
 
     /** Los pagos programados vencidos se registran al abrir la app: sin alarmas ni trabajos en segundo plano. */
-    private fun applyRecurring() {
+    private fun applyRecurring() = db.inTransaction {
         val now = System.currentTimeMillis()
         for (r in db.recurring()) {
             if (!r.active) continue

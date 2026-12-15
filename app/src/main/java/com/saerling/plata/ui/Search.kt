@@ -46,7 +46,7 @@ fun Search(s: Snapshot, onOpen: (Tx) -> Unit) {
     var cats by remember { mutableStateOf(setOf<String>()) }
     var showFilters by remember { mutableStateOf(false) }
     val cur = Dates.cycleStart(System.currentTimeMillis(), s.settings.cycleDay)
-    val results = remember(s.txs, q, period, state, type, rec, cats) {
+    val results = remember(s.txs, q, period, state, type, rec, cats, cur) {
         val ql = q.trim().lowercase()
         s.txs.filter { t ->
             (period == 2 || (period == 0 && t.ts >= cur) || (period == 1 && t.ts in Dates.addMonths(cur, -1) until cur)) &&

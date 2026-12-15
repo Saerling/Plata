@@ -3,7 +3,15 @@ package com.saerling.plata
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Bitmap
+import android.view.WindowManager
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.saerling.plata.ui.PillButton
+import java.io.File
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -62,7 +70,7 @@ class MainActivity : FragmentActivity() {
     private var overlay by mutableStateOf<Overlay?>(null)
     private var access by mutableStateOf(false)
     private var unlocked by mutableStateOf(false)
-    private var pendingTx = 0L
+    private var pendingTx by mutableStateOf(0L)
 
     private var onVoice: ((String) -> Unit)? = null
     private var onPhoto: ((Draft?) -> Unit)? = null
@@ -71,8 +79,11 @@ class MainActivity : FragmentActivity() {
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { onVoice?.invoke(it) }
     }
-    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp == null) onPhoto?.invoke(null) else ocr(InputImage.fromBitmap(bmp, 0))
+    private var photoUri: Uri? = null
+    /** Foto a resolución completa (la miniatura no alcanza para leer un recibo). */
+    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = photoUri
+        if (!ok || u == null) onPhoto?.invoke(null) else runCatching { ocr(InputImage.fromFilePath(this, u)) }.onFailure { toast("No pude abrir la foto"); onPhoto?.invoke(null) }
     }
     private val galleryLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri == null) onPhoto?.invoke(null) else runCatching { ocr(InputImage.fromFilePath(this, uri)) }.onFailure { toast("No pude abrir la foto") }
@@ -90,10 +101,21 @@ class MainActivity : FragmentActivity() {
         setContent {
             val s by repo.state.collectAsStateWithLifecycle()
             PlataTheme(s.settings.theme) {
+                LaunchedEffect(s.settings.lock) {
+                    if (s.settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
                 if (s.settings.lock && !unlocked) {
-                    Box(Modifier.fillMaxSize().background(P.bg), contentAlignment = Alignment.Center) { Logo() }
+                    Box(Modifier.fillMaxSize().background(P.bg), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Logo(56.dp)
+                            Spacer(Modifier.height(24.dp))
+                            PillButton("Desbloquear") { authenticate() }
+                        }
+                    }
                 } else {
-                    if (pendingTx != 0L && s.loaded) { s.txs.firstOrNull { it.id == pendingTx }?.let { overlay = Overlay.Edit(it) }; pendingTx = 0L }
+                    LaunchedEffect(pendingTx, s.loaded) {
+                        if (pendingTx != 0L && s.loaded) { s.txs.firstOrNull { it.id == pendingTx }?.let { overlay = Overlay.Edit(it) }; pendingTx = 0L }
+                    }
                     App(s, actions, overlay = overlay, onOverlay = { overlay = it })
                 }
             }
@@ -110,6 +132,7 @@ class MainActivity : FragmentActivity() {
         access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         if (access && Build.VERSION.SDK_INT >= 24) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
         if (repo.settings().lock && !unlocked) authenticate() else unlocked = true
+        if (repo.state.value.loaded) repo.refreshRecurring()
     }
 
     override fun onStop() {
@@ -137,12 +160,16 @@ class MainActivity : FragmentActivity() {
         }.build()
         BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED) finish() }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS || errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT) unlocked = true
+            }
         }).authenticate(info)
     }
 
     private fun ocr(img: InputImage) {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
+        val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        rec.process(img)
+            .addOnCompleteListener { rec.close() }
             .addOnSuccessListener { r ->
                 val got = ReceiptParser.parse(r.text)
                 if (got == null) { toast("No encontré un total en la foto"); onPhoto?.invoke(null) }
@@ -206,7 +233,13 @@ class MainActivity : FragmentActivity() {
         override fun photo(fromGallery: Boolean, onResult: (Draft?) -> Unit) {
             onPhoto = onResult
             runCatching {
-                if (fromGallery) galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else cameraLauncher.launch(null)
+                if (fromGallery) galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                else {
+                    val f = File(cacheDir, "recibos").apply { mkdirs() }.let { File(it, "recibo.jpg") }
+                    val u = FileProvider.getUriForFile(this@MainActivity, "$packageName.fotos", f)
+                    photoUri = u
+                    cameraLauncher.launch(u)
+                }
             }.onFailure { toast("No hay cámara disponible") }
         }
         override fun exportJson() { exportText = Backup.toJson(repo.state.value); createJson.launch("plata-copia.json") }

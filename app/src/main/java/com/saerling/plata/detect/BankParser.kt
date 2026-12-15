@@ -81,31 +81,38 @@ object BankParser {
         "890176" to "Bancolombia", "85784" to "Daviplata",
     )
 
+    /** Códigos de verificación, alertas de seguridad, rechazos y publicidad: nunca son movimientos. */
     private val ignore = Regex(
-        "(c[oó]digo(?! ?qr)|clave|otp|token|contrase[nñ]a|verificaci[oó]n|rechazad|no fue exitos|no exitos|fallid|declinad|" +
-            "intento|bloquead|inscri|actualiza tus datos|oferta|prestamo pre|pre-?aprobad|gana |sorteo|promo)",
+        "((tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
+            "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|inscri|actualiza tus datos|oferta|pre-?aprobad|gana |sorteo|promo)",
         RegexOption.IGNORE_CASE,
     )
 
     private val income = Regex(
-        "(recibiste|te enviaron|te lleg[oó]|te transfirieron|te consignaron|consignaci[oó]n|abono|abonamos|" +
+        "(recibiste|te enviaron|te envi[oó]|te lleg(?:[oó]|aron)|recibid[oa]|te transfirieron|te consignaron|consignaci[oó]n|abono|abonamos|" +
             "dep[oó]sito|n[oó]mina|reembolso|devoluci[oó]n|reversi[oó]n|ingres[oó] a tu|te pagaron|recibio|recibi[oó] un pago)",
         RegexOption.IGNORE_CASE,
     )
-    private val transfer = Regex("(transferiste|enviaste|le enviaste|giro|transferencia a|bolsillo|colch[oó]n|meta)", RegexOption.IGNORE_CASE)
+    private val transfer = Regex("(transferiste|enviaste|le enviaste|giro|transferencia a|bolsillo|colch[oó]n|\\bmeta\\b)", RegexOption.IGNORE_CASE)
+    private val payCard = Regex("abono a (tu|su) (tarjeta|cr[eé]dito|obligaci)|pago (a|de) (tu|su) tarjeta", RegexOption.IGNORE_CASE)
+    private val spentWords = Regex("(pagaste|compraste|enviaste|transferiste|pasaste)", RegexOption.IGNORE_CASE)
+    private val usd = Regex("(US[$]|USD|U[$]S|d[oó]lares)", RegexOption.IGNORE_CASE)
+    private val creditRx = Regex("t\\.? ?cr[eé]d|tarjeta de cr[eé]dito|\\bTC\\b", RegexOption.IGNORE_CASE)
+    private val debitRx = Regex("t\\.? ?deb|tarjeta d[eé]bito|\\bTD\\b", RegexOption.IGNORE_CASE)
+    private val spaces = Regex("\\s+")
     private val expense = Regex(
-        "(compraste|compra |compra\\b|pagaste|pago |pago\\b|retir|avance|d[eé]bito|debitamos|cobro|cobramos|" +
+        "(compraste|compra |compra\\b|pagaste|pasaste|realizaste|transacci[oó]n|aprobad|pago |pago\\b|retir|avance|d[eé]bito|debitamos|cobro|cobramos|" +
             "recargaste|recarga|transferiste|enviaste|le enviaste|se descont|cargo|usaste)",
         RegexOption.IGNORE_CASE,
     )
 
     /** Monto con o sin "$" y con separadores colombianos o gringos. */
     private val amountRx = Regex(
-        "(?:\\$|COP|cop|pesos)\\s?([0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)",
+        "(?:\\$|COP|cop)\\s?([0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)|([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{4,})\\s?(?:pesos|COP)",
     )
 
     private val merchantRx = listOf(
-        Regex("\\b(?:en|EN)\\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9*&'.\\- ]{2,40}?)(?=\\s+(?:con|el|desde|por|a las|hoy|usando|tarjeta|T\\.|t\\.)|[,.]\\s|[,.]?$|\\s*\\d{2}/)"),
+        Regex("\\b(?:en|EN)\\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9*&'.\\- ]{2,40}?)(?=\\s+(?:con|el|desde|por|a las|hoy|usando|tarjeta|T\\.|t\\.)|\\s+\\d{1,2}:\\d{2}|[,.]\\s|[,.]?$|\\s*\\d{2}/)"),
         Regex("\\bpor c[oó]digo QR (?:a|en)\\s+([A-Za-zÁÉÍÓÚÑáéíóúñ0-9*&'.\\- ]{2,40}?)(?=\\s+(?:el|desde|con)|[,.]\\s|[,.]?$)", RegexOption.IGNORE_CASE),
         Regex("\\b(?:a|A)\\s+(?!la cuenta|tu cuenta|las\\b)([A-ZÁÉÍÓÚÑa-záéíóúñ][A-Za-zÁÉÍÓÚÑáéíóúñ.\\- ]{2,40}?)(?=\\s+(?:el|desde|por|con|en tu)|[,.]\\s|[,.]?$)"),
         Regex("\\b(?:de|De)\\s+(?!tu\\b|la cuenta|su\\b)([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ.\\- ]{2,40}?)(?=\\s+(?:en|el|a tu|por)|[,.]\\s|[,.]?$)"),
@@ -135,23 +142,27 @@ object BankParser {
         if (!looksLikeMoney(text)) return null
         if (ignore.containsMatchIn(text)) return null
         val bank = bankFor(pkg, appLabel, text) ?: return null
-        val amount = amountRx.find(text)?.groupValues?.get(1)?.let(::parseAmount) ?: return null
+        val am = amountRx.find(text) ?: return null
+        val amount = parseAmount(am.groupValues[1].ifEmpty { am.groupValues[2] }) ?: return null
         if (amount <= 0 || amount > 5_000_000_000L) return null
         val kind = when {
-            income.containsMatchIn(text) && !Regex("(pagaste|compraste|enviaste|transferiste)", RegexOption.IGNORE_CASE).containsMatchIn(text) -> Kind.INCOME
+            payCard.containsMatchIn(text) -> Kind.EXPENSE
+            income.containsMatchIn(text) && !spentWords.containsMatchIn(text) -> Kind.INCOME
             expense.containsMatchIn(text) -> Kind.EXPENSE
             else -> return null
         }
         val method = when {
+            usd.containsMatchIn(text) -> "USD"
+            payCard.containsMatchIn(text) -> "Pago de tarjeta"
             text.contains("QR", true) -> "QR"
             text.contains("bre-b", true) || text.contains("llave", true) -> "Bre-B"
-            Regex("t\\.? ?cr[eé]d|tarjeta de cr[eé]dito|\\bTC\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Tarjeta de crédito"
-            Regex("t\\.? ?deb|tarjeta d[eé]bito|\\bTD\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Tarjeta débito"
+            creditRx.containsMatchIn(text) -> "Tarjeta de crédito"
+            debitRx.containsMatchIn(text) -> "Tarjeta débito"
             text.contains("retir", true) || text.contains("cajero", true) -> "Retiro"
             transfer.containsMatchIn(text) -> "Transferencia"
             else -> "Pago"
         }
-        return Detected(amount, kind, merchantOf(text, kind), bank, method, text.take(400))
+        return Detected(amount, kind, merchantOf(text, kind), bank, method, mask(text).take(300))
     }
 
     fun merchantOf(text: String, kind: Kind): String {
@@ -164,10 +175,16 @@ object BankParser {
         return ""
     }
 
+    private val acct = Regex("([*xX#]{1,4}\\s?)\\d{2,}")
+    private val balance = Regex("[^.]*saldo[^.]*\\.?", RegexOption.IGNORE_CASE)
+
+    /** Lo guardado del aviso no lleva números de cuenta ni saldos. */
+    fun mask(t: String): String = t.replace(acct, "$1••").replace(balance, "").trim()
+
     private val noise = setOf("tu cuenta", "la cuenta", "cuenta", "tu tarjeta", "nequi", "bancolombia", "linea", "línea", "la app", "app")
 
     /** "URBANIA CAFE  MEDELLIN" → "Urbania Cafe Medellin". */
-    fun niceName(s: String): String = s.replace(Regex("\\s+"), " ").trim().split(' ').joinToString(" ") { w ->
+    fun niceName(s: String): String = s.replace(spaces, " ").trim().split(' ').joinToString(" ") { w ->
         if (w.length <= 3 && w.all { it.isUpperCase() || it.isDigit() } && w.any { it.isLetter() } && w.length > 1 && w != "DE" && w != "LA" && w != "EL") w
         else w.lowercase(Locale("es")).replaceFirstChar { it.titlecase(Locale("es")) }
     }

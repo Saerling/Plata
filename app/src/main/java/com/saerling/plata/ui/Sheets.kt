@@ -168,12 +168,12 @@ fun EditSheet(s: Snapshot, a: Actions, t: Tx, onDismiss: () -> Unit) {
 @Composable
 fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, onDone: () -> Unit) {
     val p = P
-    var kind by remember { mutableStateOf(initial?.kind ?: kind0) }
-    var amount by remember { mutableStateOf(initial?.amount?.toString() ?: "") }
-    var merchant by remember { mutableStateOf(initial?.merchant ?: "") }
-    var note by remember { mutableStateOf(initial?.note ?: "") }
-    var cat by remember { mutableStateOf(initial?.category ?: "") }
-    var ts by remember { mutableLongStateOf(initial?.ts ?: System.currentTimeMillis()) }
+    var kind by remember(initial) { mutableStateOf(initial?.kind ?: kind0) }
+    var amount by remember(initial) { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var merchant by remember(initial) { mutableStateOf(initial?.merchant ?: "") }
+    var note by remember(initial) { mutableStateOf(initial?.note ?: "") }
+    var cat by remember(initial) { mutableStateOf(initial?.category ?: "") }
+    var ts by remember(initial) { mutableLongStateOf(initial?.ts ?: System.currentTimeMillis()) }
     var picking by remember { mutableStateOf(false) }
     val value = amount.filter { it.isDigit() }.toLongOrNull() ?: 0
     val guessed = remember(merchant, kind) { if (merchant.length >= 3) a.guess(merchant, kind) else null }
