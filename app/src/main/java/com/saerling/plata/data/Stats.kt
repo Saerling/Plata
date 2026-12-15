@@ -43,8 +43,9 @@ object Stats {
         }
         // Cada fecha que falte antes del corte cuenta (un pago semanal puede caer 4 veces).
         val upcoming = s.recurring.filter { it.active && it.kind == Kind.EXPENSE }.sumOf { r ->
-            var n = 0L; var t = r.next
-            while (t < end && n < 40) { if (t >= now) n++; t = Dates.next(t, r.period) }
+            var n = 0L; var t = r.next; var guard = 0
+            while (t < now && guard++ < 1000) t = Dates.next(t, r.period)
+            while (t < end && n < 40) { n++; t = Dates.next(t, r.period) }
             n * r.amount
         } +
             s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }

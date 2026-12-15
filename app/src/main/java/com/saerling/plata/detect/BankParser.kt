@@ -83,7 +83,7 @@ object BankParser {
 
     /** Códigos de verificación, alertas de seguridad, rechazos y publicidad: nunca son movimientos. */
     private val ignore = Regex(
-        "((tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
+        "(c[oó]digo (de )?(seguridad|verificaci[oó]n|acceso|confirmaci[oó]n)|\\b\\d{4,8}\\b.{0,15}\\b(es (tu|su)|para (tu|su|la|el))\\b|(tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
             "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|inscri|actualiza tus datos|oferta|pre-?aprobad|gana |sorteo|promo)",
         RegexOption.IGNORE_CASE,
     )
@@ -176,10 +176,10 @@ object BankParser {
     }
 
     private val acct = Regex("([*xX#]{1,4}\\s?)\\d{2,}")
-    private val balance = Regex("[^.]*saldo[^.]*\\.?", RegexOption.IGNORE_CASE)
+    private val balance = Regex("saldo[^$\\d]*\\$?\\s?[\\d.,]+", RegexOption.IGNORE_CASE)
 
     /** Lo guardado del aviso no lleva números de cuenta ni saldos. */
-    fun mask(t: String): String = t.replace(acct, "$1••").replace(balance, "").trim()
+    fun mask(t: String): String = t.replace(acct, "$1••").replace(balance, "saldo ••").trim()
 
     private val noise = setOf("tu cuenta", "la cuenta", "cuenta", "tu tarjeta", "nequi", "bancolombia", "linea", "línea", "la app", "app")
 

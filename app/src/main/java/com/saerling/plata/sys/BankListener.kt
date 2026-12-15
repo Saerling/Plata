@@ -21,8 +21,8 @@ class BankListener : NotificationListenerService() {
     private val worker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "plata-lector").apply { priority = Thread.MIN_PRIORITY } } }
     private val labels = ConcurrentHashMap<String, String>()
     /** Avisos ya leídos (Android re-publica la misma notificación al actualizarla). */
-    private val seen = object : LinkedHashMap<Int, Unit>(64, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, Unit>?) = size > 60
+    private val seen = object : LinkedHashMap<Int, Long>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, Long>?) = size > 60
     }
 
     override fun onListenerConnected() {
@@ -40,8 +40,10 @@ class BankListener : NotificationListenerService() {
         if (!BankParser.looksLikeMoney(body) && title?.let(BankParser::looksLikeMoney) != true) return
         val info = appInfo(ex)
         worker.execute {
-            val key = (pkg + body).hashCode()
-            synchronized(seen) { if (seen.put(key, Unit) != null) return@execute }
+            // Solo se ignora la misma notificación re-publicada en los últimos 2 minutos.
+            val key = (sbn.key + body).hashCode()
+            val now = System.currentTimeMillis()
+            synchronized(seen) { val prev = seen.put(key, now); if (prev != null && now - prev < 120_000) return@execute }
             val label = labels[pkg] ?: info?.let { runCatching { it.loadLabel(packageManager).toString() }.getOrNull() }?.also { labels[pkg] = it }
             val repo = PlataApp.instance.repo
             val known = pkg in BankParser.bankPackages || pkg in BankParser.smsPackages

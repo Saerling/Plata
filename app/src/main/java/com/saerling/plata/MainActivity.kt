@@ -79,14 +79,14 @@ class MainActivity : FragmentActivity() {
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { onVoice?.invoke(it) }
     }
-    private var photoUri: Uri? = null
+    private val photoFile by lazy { File(File(cacheDir, "recibos").apply { mkdirs() }, "recibo.jpg") }
+    private val photoUri: Uri by lazy { FileProvider.getUriForFile(this, "$packageName.fotos", photoFile) }
     /** Foto a resolución completa (la miniatura no alcanza para leer un recibo). */
     private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = photoUri
-        if (!ok || u == null) onPhoto?.invoke(null) else runCatching { ocr(InputImage.fromFilePath(this, u)) }.onFailure { toast("No pude abrir la foto"); onPhoto?.invoke(null) }
+        if (!ok) onPhoto?.invoke(null) else ocrScaled(photoUri)
     }
     private val galleryLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri == null) onPhoto?.invoke(null) else runCatching { ocr(InputImage.fromFilePath(this, uri)) }.onFailure { toast("No pude abrir la foto") }
+        if (uri == null) onPhoto?.invoke(null) else ocrScaled(uri)
     }
     private val createJson = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(::writeExport) }
     private val createCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(::writeExport) }
@@ -166,6 +166,20 @@ class MainActivity : FragmentActivity() {
         }).authenticate(info)
     }
 
+    /** Decodifica la foto reducida (≈1600 px) fuera del hilo principal: suficiente para leer el recibo sin gastar 48 MB. */
+    private fun ocrScaled(uri: Uri) {
+        Thread {
+            val bmp = runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                var sample = 1
+                while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1600) sample *= 2
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+            }.getOrNull()
+            runOnUiThread { if (bmp == null) { toast("No pude abrir la foto"); onPhoto?.invoke(null) } else ocr(InputImage.fromBitmap(bmp, 0)) }
+        }.start()
+    }
+
     private fun ocr(img: InputImage) {
         val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         rec.process(img)
@@ -235,10 +249,7 @@ class MainActivity : FragmentActivity() {
             runCatching {
                 if (fromGallery) galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 else {
-                    val f = File(cacheDir, "recibos").apply { mkdirs() }.let { File(it, "recibo.jpg") }
-                    val u = FileProvider.getUriForFile(this@MainActivity, "$packageName.fotos", f)
-                    photoUri = u
-                    cameraLauncher.launch(u)
+                    cameraLauncher.launch(photoUri)
                 }
             }.onFailure { toast("No hay cámara disponible") }
         }

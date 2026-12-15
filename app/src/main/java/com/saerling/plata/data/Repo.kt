@@ -128,7 +128,7 @@ class Repo(private val ctx: Context) {
         val now = System.currentTimeMillis()
         // El mismo pago suele avisar dos veces (app del banco + SMS del mismo banco): se toma una sola.
         val dup = snap.txs.asSequence().takeWhile { it.ts > now - 15 * 60_000 }
-            .any { it.amount == d.amount && it.kind == d.kind && (it.account == d.bank || it.source != Source.NOTIF) && it.source == Source.NOTIF }
+            .any { it.source == Source.NOTIF && it.amount == d.amount && it.kind == d.kind && it.account == d.bank }
         if (dup) return@runBlocking null
         val inc = snap.cats.filter { it.kind == Kind.INCOME }.map { it.name }.toSet()
         val cat = when {
