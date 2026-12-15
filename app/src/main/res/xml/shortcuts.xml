@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_add">
+        <intent android:action="com.saerling.plata.action.ADD" android:targetPackage="com.saerling.plata" android:targetClass="com.saerling.plata.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="voice" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_voice">
+        <intent android:action="com.saerling.plata.action.VOICE" android:targetPackage="com.saerling.plata" android:targetClass="com.saerling.plata.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="ask" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_ask">
+        <intent android:action="com.saerling.plata.action.ASK" android:targetPackage="com.saerling.plata" android:targetClass="com.saerling.plata.MainActivity" />
+    </shortcut>
+</shortcuts>

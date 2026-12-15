@@ -1,0 +1,185 @@
+package com.saerling.plata.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.saerling.plata.BuildConfig
+import com.saerling.plata.data.Category
+import com.saerling.plata.data.Kind
+import com.saerling.plata.data.Money
+import com.saerling.plata.data.Snapshot
+import com.saerling.plata.data.ThemeMode
+
+@Composable
+fun SettingsScreen(s: Snapshot, a: Actions, onClose: () -> Unit) {
+    val p = P
+    val st = s.settings
+    var dialog by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf(st.name) }
+    val access = a.notificationAccess()
+
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), contentPadding = PaddingValues(16.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") { if (name != st.name) a.settings { it.copy(name = name.trim()) }; onClose() }
+                Text("Ajustes", style = T.title, color = p.ink, modifier = Modifier.padding(start = 6.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Field(name, { name = it }, "¿Cómo te llamo?")
+        }
+        item { SectionTitle("Detección automática") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Item("Leer avisos de bancos", if (access) "Activo. Solo se leen avisos con montos de bancos y billeteras." else "Desactivado. Toca para darle permiso a Plata en Android.") { a.openNotificationAccess() }
+                    Toggle("Registrar sin preguntar", "Si está apagado, cada pago llega como «por confirmar».", st.autoConfirm) { v -> a.settings { it.copy(autoConfirm = v) } }
+                    Toggle("Avisarme cada movimiento", "Notificación con botones Agregar e Ignorar.", st.notifyDetections) { v -> a.settings { it.copy(notifyDetections = v) }; if (v) a.requestPostNotifications() }
+                    Toggle("Buscar en cualquier app", "Para bancos que no reconozca. Consume un poco más.", st.anyApp) { v -> a.settings { it.copy(anyApp = v) } }
+                    Stepper("Gasto hormiga hasta", Money.fmt(st.antLimit), { a.settings { it.copy(antLimit = (it.antLimit - 5_000).coerceAtLeast(5_000)) } }) { a.settings { it.copy(antLimit = it.antLimit + 5_000) } }
+                }
+            }
+            Text("Bancolombia, Nequi, Daviplata, Davivienda, Nu, BBVA, Banco de Bogotá, Occidente, Popular, AV Villas, Colpatria, Itaú, Falabella, Lulo, RappiPay, Movii, dale!, Caja Social, Bre-B, y los SMS de tu banco.",
+                style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
+        }
+        item { SectionTitle("Ciclo y presupuesto") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Stepper("Día de corte", "día ${st.cycleDay}", { a.settings { it.copy(cycleDay = (it.cycleDay - 1).coerceAtLeast(1)) } }) { a.settings { it.copy(cycleDay = (it.cycleDay + 1).coerceAtMost(28)) } }
+                    Item("Presupuesto por ciclo", if (st.budget > 0) Money.fmt(st.budget) else "Automático, según tus ingresos") { dialog = "budget" }
+                    Item("Categorías", "${s.cats.size} categorías · toca para agregar una") { dialog = "cat" }
+                }
+            }
+        }
+        item { SectionTitle("Privacidad") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Toggle("Ocultar montos", "También desde el ojo en Inicio.", st.hideAmounts) { v -> a.settings { it.copy(hideAmounts = v) } }
+                    Toggle("Bloquear con huella o PIN", "Se pide al abrir la app.", st.lock) { v -> a.settings { it.copy(lock = v) } }
+                }
+            }
+        }
+        item { SectionTitle("Apariencia") }
+        item {
+            Segmented(listOf("Sistema", "Claro", "Oscuro"), st.theme.ordinal) { i -> a.settings { it.copy(theme = ThemeMode.entries[i]) } }
+        }
+        item { SectionTitle("Tus datos") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Item("Exportar a Excel o Sheets (CSV)", "Todos tus movimientos") { a.exportCsv() }
+                    Item("Copia de seguridad (JSON)", "Guárdala en Drive, en tu correo o donde quieras") { a.exportJson() }
+                    Item("Importar", "Una copia de Plata o un CSV de otra app") { a.importFile() }
+                    Item("Borrar todo", "Movimientos, programados y metas", danger = true) { dialog = "wipe" }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Plata ${BuildConfig.VERSION_NAME} · sin cuentas, sin anuncios, sin internet. Tus datos viven solo en este teléfono.", style = T.small, color = p.faint, modifier = Modifier.padding(horizontal = 8.dp))
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    when (dialog) {
+        "budget" -> AmountDialog("Presupuesto por ciclo", "Déjalo en 0 para calcularlo con tus ingresos.", st.budget, onDismiss = { dialog = null }) { v -> a.settings { it.copy(budget = v) }; dialog = null }
+        "wipe" -> AlertDialog(onDismissRequest = { dialog = null }, containerColor = p.bg,
+            title = { Text("¿Borrar todo?", style = T.h2, color = p.ink) },
+            text = { Text("Se eliminan tus movimientos, programados y metas de este teléfono. No se puede deshacer; exporta una copia antes si la quieres.", style = T.body, color = p.muted) },
+            confirmButton = { TextButton({ a.wipe(); dialog = null }) { Text("Borrar", color = p.expense) } },
+            dismissButton = { TextButton({ dialog = null }) { Text("Cancelar", color = p.muted) } })
+        "cat" -> CategoryDialog(a) { dialog = null }
+    }
+}
+
+@Composable
+private fun CategoryDialog(a: Actions, onClose: () -> Unit) {
+    val p = P
+    var name by remember { mutableStateOf("") }
+    var emoji by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(Kind.EXPENSE) }
+    val colors = listOf(0xFFE07A5F, 0xFF81B29A, 0xFF6D9DC5, 0xFF9C89B8, 0xFFD4A373, 0xFFE5989B, 0xFF52796F, 0xFFADB5BD)
+    var color by remember { mutableStateOf(colors[0]) }
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Nueva categoría", style = T.h2, color = p.ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Segmented(listOf("Gasto", "Ingreso"), kind.ordinal) { kind = Kind.entries[it] }
+                Field(name, { name = it }, "Nombre")
+                Field(emoji, { emoji = it.take(2) }, "Emoji (opcional)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    colors.forEach { c -> Box(Modifier.size(26.dp).clip(CircleShape).background(Color(c)).clickable { color = c }.let { if (c == color) it.background(Color.Transparent) else it }) {
+                        if (c == color) Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White).align(Alignment.Center))
+                    } }
+                }
+            }
+        },
+        confirmButton = { TextButton({ if (name.isNotBlank()) { a.saveCategory(Category(name.trim(), emoji.ifBlank { "•" }, color, kind)); onClose() } }) { Text("Crear", color = p.accent) } },
+        dismissButton = { TextButton(onClose) { Text("Cancelar", color = p.muted) } })
+}
+
+@Composable
+private fun Item(title: String, sub: String, danger: Boolean = false, onClick: () -> Unit) {
+    val p = P
+    Column(Modifier.fillMaxWidth().clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(title, style = T.bodyM, color = if (danger) p.expense else p.ink)
+        Text(sub, style = T.small, color = p.muted)
+    }
+}
+
+@Composable
+private fun Toggle(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    val p = P
+    Row(Modifier.fillMaxWidth().clickable { onChange(!value) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.bodyM, color = p.ink)
+            Text(sub, style = T.small, color = p.muted)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(value, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = Color.White, uncheckedTrackColor = p.surface2, uncheckedBorderColor = p.line))
+    }
+}
+
+@Composable
+private fun Stepper(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val p = P
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f))
+        IconBtn(Icons.Rounded.Remove, "Menos", bg = p.surface2, onClick = onMinus)
+        Text(value, style = T.num, color = p.ink, modifier = Modifier.padding(horizontal = 10.dp))
+        IconBtn(Icons.Rounded.Add, "Más", bg = p.surface2, onClick = onPlus)
+    }
+}

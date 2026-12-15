@@ -1,0 +1,89 @@
+package com.saerling.plata.data
+
+import kotlin.math.max
+
+data class CatSum(val cat: Category, val total: Long, val count: Int, val budget: Long)
+
+data class Summary(
+    val start: Long,
+    val end: Long,
+    val income: Long,
+    val expense: Long,
+    val budget: Long,
+    val upcoming: Long,
+    val safeToday: Long,
+    val left: Long,
+    val daysLeft: Int,
+    val usedPct: Float,
+    val byCat: List<CatSum>,
+    val antTotal: Long,
+    val antCount: Int,
+    val prevExpense: Long,
+)
+
+object Stats {
+    fun inRange(txs: List<Tx>, start: Long, end: Long) = txs.filter { !it.pending && it.ts in start until end }
+
+    fun summary(s: Snapshot, now: Long = System.currentTimeMillis()): Summary {
+        val st = s.settings
+        val start = Dates.cycleStart(now, st.cycleDay)
+        val end = Dates.addMonths(start, 1)
+        val txs = inRange(s.txs, start, end)
+        val income = txs.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+        val expenses = txs.filter { it.kind == Kind.EXPENSE }
+        val expense = expenses.sumOf { it.amount }
+        val prevStart = Dates.addMonths(start, -1)
+        val prevExpense = inRange(s.txs, prevStart, start).filter { it.kind == Kind.EXPENSE }.sumOf { it.amount }
+        val prevIncome = inRange(s.txs, prevStart, start).filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+        val catBudgets = s.cats.filter { it.kind == Kind.EXPENSE }.sumOf { it.budget }
+        val budget = when {
+            st.budget > 0 -> st.budget
+            catBudgets > 0 -> catBudgets
+            else -> max(income, prevIncome)
+        }
+        val upcoming = s.recurring.filter { it.active && it.kind == Kind.EXPENSE && it.next in now until end }.sumOf { it.amount } +
+            s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
+        val left = budget - expense - upcoming
+        val daysLeft = max(1, ((end - Dates.startOfDay(now)) / Dates.DAY).toInt())
+        val byCat = expenses.groupBy { it.category }.map { (name, l) ->
+            val c = s.cat(name); CatSum(c, l.sumOf { it.amount }, l.size, c.budget)
+        }.sortedByDescending { it.total }
+        val ants = expenses.filter { it.category == "Gasto hormiga" || it.amount <= st.antLimit }
+        return Summary(start, end, income, expense, budget, upcoming, if (budget > 0) max(0, left / daysLeft) else 0, left, daysLeft,
+            if (budget > 0) (expense.toFloat() / budget).coerceIn(0f, 1.5f) else 0f, byCat, ants.sumOf { it.amount }, ants.size, prevExpense)
+    }
+
+    /** Gasto por día del ciclo (para la gráfica de barras). */
+    fun daily(s: Snapshot, start: Long, end: Long): LongArray {
+        val n = max(1, ((end - start) / Dates.DAY).toInt())
+        val out = LongArray(n)
+        for (t in s.txs) if (!t.pending && t.kind == Kind.EXPENSE && t.ts in start until end) {
+            val i = ((t.ts - start) / Dates.DAY).toInt().coerceIn(0, n - 1); out[i] += t.amount
+        }
+        return out
+    }
+
+    /** Totales de los últimos [months] ciclos, del más viejo al actual: (ingresos, gastos). */
+    fun months(s: Snapshot, months: Int, now: Long = System.currentTimeMillis()): List<Triple<Long, Long, Long>> {
+        val cur = Dates.cycleStart(now, s.settings.cycleDay)
+        return (months - 1 downTo 0).map { k ->
+            val a = Dates.addMonths(cur, -k); val b = Dates.addMonths(a, 1)
+            val l = inRange(s.txs, a, b)
+            Triple(a, l.filter { it.kind == Kind.INCOME }.sumOf { it.amount }, l.filter { it.kind == Kind.EXPENSE }.sumOf { it.amount })
+        }
+    }
+
+    fun topMerchants(txs: List<Tx>, n: Int = 5) = txs.filter { it.kind == Kind.EXPENSE && it.merchant.isNotBlank() }
+        .groupBy { it.merchant }.map { it.key to it.value.sumOf { t -> t.amount } }.sortedByDescending { it.second }.take(n)
+
+    /** Gastos que se repiten cada mes con el mismo comercio y monto parecido: candidatos a suscripción. */
+    fun detectRecurring(s: Snapshot): List<Pair<String, Long>> {
+        val known = s.recurring.map { it.name.lowercase() }.toSet()
+        return s.txs.filter { it.kind == Kind.EXPENSE && it.merchant.isNotBlank() && !it.pending }
+            .groupBy { it.merchant.lowercase() }
+            .filter { (k, l) -> k !in known && l.size >= 2 && l.map { Dates.monthName(it.ts) }.distinct().size >= 2 &&
+                l.maxOf { it.amount } - l.minOf { it.amount } <= l.maxOf { it.amount } / 10 }
+            .map { it.value.first().merchant to it.value.first().amount }
+            .take(5)
+    }
+}

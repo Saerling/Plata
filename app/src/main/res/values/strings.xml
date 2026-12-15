@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">Cuánto puedes gastar hoy sin salirte del plan</string>
+    <string name="sc_add">Anotar gasto</string>
+    <string name="sc_voice">Dictar movimientos</string>
+    <string name="sc_ask">Preguntar a Plata</string>
+</resources>

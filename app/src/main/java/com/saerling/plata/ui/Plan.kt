@@ -1,0 +1,291 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package com.saerling.plata.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.saerling.plata.data.Asistente
+import com.saerling.plata.data.Category
+import com.saerling.plata.data.Dates
+import com.saerling.plata.data.Goal
+import com.saerling.plata.data.Kind
+import com.saerling.plata.data.Money
+import com.saerling.plata.data.Period
+import com.saerling.plata.data.Recurring
+import com.saerling.plata.data.Snapshot
+import com.saerling.plata.data.Stats
+
+private sealed interface PlanEdit {
+    data object Budget : PlanEdit
+    data class Cat(val c: Category) : PlanEdit
+    data class Rec(val r: Recurring) : PlanEdit
+    data class Gol(val g: Goal) : PlanEdit
+    data class Contribute(val g: Goal) : PlanEdit
+}
+
+@Composable
+fun Plan(s: Snapshot, a: Actions) {
+    val p = P
+    val sum = remember(s) { Stats.summary(s) }
+    val spentBy = remember(sum) { sum.byCat.associate { it.cat.name to it.total } }
+    val suggestions = remember(s.txs, s.recurring) { Stats.detectRecurring(s) }
+    var edit by remember { mutableStateOf<PlanEdit?>(null) }
+    val fixed = s.recurring.filter { it.active && it.kind == Kind.EXPENSE }.sumOf { Asistente.perMonth(it) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
+        item { Box(Modifier.statusBarsPadding()) { ScreenHeader("Plan", "Presupuesto, pagos programados y metas") } }
+        item {
+            Spacer(Modifier.height(8.dp))
+            Panel(Modifier.fillMaxWidth(), onClick = { edit = PlanEdit.Budget }) {
+                Column {
+                    Text("Presupuesto del ciclo", style = T.small, color = p.muted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        MoneyText(sum.expense, T.big)
+                        Text("  de ${money(sum.budget, LocalHide.current)}", style = T.body, color = p.muted)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Bar(sum.usedPct, if (sum.usedPct >= 1f) p.expense else if (sum.usedPct >= 0.8f) p.warn else p.accent, 8.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (s.settings.budget > 0) "Fijo en ${money(s.settings.budget, LocalHide.current)} · toca para cambiarlo"
+                        else if (sum.budget > 0) "Calculado con tus ingresos o topes por categoría · toca para fijarlo"
+                        else "Toca para fijar cuánto quieres gastar por ciclo",
+                        style = T.small, color = p.faint,
+                    )
+                }
+            }
+        }
+        item { SectionTitle("Topes por categoría") }
+        items(s.cats.filter { it.kind == Kind.EXPENSE && (it.budget > 0 || (spentBy[it.name] ?: 0) > 0) }, key = { "c" + it.name }) { c ->
+            val spent = spentBy[c.name] ?: 0
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Cat(c) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CatDot(c, 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row {
+                        Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f))
+                        Text(money(spent, LocalHide.current) + if (c.budget > 0) " / " + Money.short(c.budget) else "", style = T.small, color = p.muted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val pct = if (c.budget > 0) spent.toFloat() / c.budget else 0f
+                    Bar(pct, if (pct >= 1f) p.expense else if (pct >= 0.8f) p.warn else androidx.compose.ui.graphics.Color(c.color), 5.dp)
+                }
+            }
+        }
+        item {
+            FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                s.cats.filter { it.kind == Kind.EXPENSE && it.budget == 0L && (spentBy[it.name] ?: 0) == 0L }.take(8).forEach { c ->
+                    Chip("+ ${c.name}", false, { edit = PlanEdit.Cat(c) }, c.emoji)
+                }
+            }
+        }
+        item { SectionTitle("Programados · ${money(fixed, LocalHide.current)}/mes", "Agregar") { edit = PlanEdit.Rec(Recurring(name = "", amount = 0, kind = Kind.EXPENSE, category = "Suscripciones", period = Period.MONTHLY, next = System.currentTimeMillis() + Dates.DAY)) } }
+        if (suggestions.isNotEmpty()) items(suggestions, key = { "s" + it.first }) { (name, amt) ->
+            Panel(Modifier.fillMaxWidth().padding(bottom = 8.dp), pad = 14.dp, onClick = {
+                a.saveRecurring(Recurring(name = name, amount = amt, kind = Kind.EXPENSE, category = a.guess(name, Kind.EXPENSE), period = Period.MONTHLY, next = Dates.addMonths(System.currentTimeMillis(), 1)))
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("¿$name es un pago fijo?", style = T.bodyM, color = p.ink)
+                        Text("Se repite cada mes por ${money(amt, LocalHide.current)}. Toca para programarlo.", style = T.small, color = p.muted)
+                    }
+                    Icon(Icons.Rounded.Add, null, tint = p.accent)
+                }
+            }
+        }
+        if (s.recurring.isEmpty()) item { Text("Arriendo, servicios, Netflix, el gym… Agrégalos y Plata los descuenta de lo que puedes gastar antes de que lleguen.", style = T.small, color = p.muted, modifier = Modifier.padding(4.dp)) }
+        items(s.recurring, key = { "r" + it.id }) { r ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Rec(r) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CatDot(s.cat(r.category), 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.name, style = T.bodyM, color = if (r.active) p.ink else p.faint)
+                    val days = ((r.next - Dates.startOfDay(System.currentTimeMillis())) / Dates.DAY).toInt()
+                    Text("${r.period.label} · ${if (days <= 0) "hoy" else if (days == 1) "mañana" else "en $days días"} (${Dates.short(r.next)})", style = T.small, color = if (days <= 3) p.warn else p.muted)
+                }
+                MoneyText(if (r.kind == Kind.INCOME) r.amount else -r.amount, T.num, if (r.kind == Kind.INCOME) p.accent else p.ink, sign = true)
+            }
+        }
+        item { SectionTitle("Metas de ahorro", "Nueva") { edit = PlanEdit.Gol(Goal(name = "", emoji = "🎯", target = 0, saved = 0)) } }
+        if (s.goals.isEmpty()) item { Text("Un viaje, un portátil, el fondo de emergencias. Ponle nombre y monto y ve sumando.", style = T.small, color = p.muted, modifier = Modifier.padding(4.dp)) }
+        items(s.goals, key = { "g" + it.id }) { g ->
+            Panel(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = { edit = PlanEdit.Contribute(g) }) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(g.emoji, style = T.h2)
+                        Spacer(Modifier.width(10.dp))
+                        Text(g.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f))
+                        Text(if (g.target > 0) "${(g.saved * 100 / g.target).coerceAtMost(999)} %" else "", style = T.small, color = p.muted)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Bar(if (g.target > 0) g.saved.toFloat() / g.target else 0f)
+                    Spacer(Modifier.height(8.dp))
+                    Text("${money(g.saved, LocalHide.current)} de ${money(g.target, LocalHide.current)}" +
+                        if (g.deadline > 0 && g.target > g.saved) {
+                            val months = ((g.deadline - System.currentTimeMillis()) / (30 * Dates.DAY)).coerceAtLeast(1)
+                            " · ahorra ${Money.short((g.target - g.saved) / months)} al mes"
+                        } else "", style = T.small, color = p.muted)
+                }
+            }
+        }
+    }
+
+    when (val e = edit) {
+        null -> {}
+        PlanEdit.Budget -> AmountDialog("Presupuesto por ciclo", "Déjalo en 0 para calcularlo con tus ingresos.", s.settings.budget, onDismiss = { edit = null }) { v -> a.settings { it.copy(budget = v) }; edit = null }
+        is PlanEdit.Cat -> AmountDialog("Tope para ${e.c.name}", "Te aviso cuando llegues al 80 %.", e.c.budget, onDismiss = { edit = null }) { v -> a.saveCategory(e.c.copy(budget = v)); edit = null }
+        is PlanEdit.Rec -> RecurringDialog(s, e.r, a) { edit = null }
+        is PlanEdit.Gol -> GoalDialog(e.g, a) { edit = null }
+        is PlanEdit.Contribute -> AmountDialog("Abonar a ${e.g.name}", "Suma a lo ahorrado. Usa un número negativo para retirar.", 0, allowNegative = true, onDismiss = { edit = null },
+            extra = { TextButton({ edit = PlanEdit.Gol(e.g) }) { Text("Editar meta") } }) { v -> a.saveGoal(e.g.copy(saved = (e.g.saved + v).coerceAtLeast(0))); edit = null }
+    }
+}
+
+@Composable
+fun AmountDialog(title: String, hint: String, initial: Long, allowNegative: Boolean = false, onDismiss: () -> Unit, extra: @Composable () -> Unit = {}, onSave: (Long) -> Unit) {
+    val p = P
+    var v by remember { mutableStateOf(if (initial > 0) initial.toString() else "") }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = p.bg, title = { Text(title, style = T.h2, color = p.ink) },
+        text = {
+            Column {
+                Text(hint, style = T.small, color = p.muted)
+                Spacer(Modifier.height(12.dp))
+                Field(v, { n -> v = n.filter { it.isDigit() || (allowNegative && it == '-') }.take(13) }, "$0", number = true, style = T.big)
+                Spacer(Modifier.height(4.dp))
+                val n = v.toLongOrNull() ?: 0
+                if (n != 0L) Text(Money.fmt(n), style = T.small, color = p.muted)
+            }
+        },
+        confirmButton = { TextButton({ onSave(v.toLongOrNull() ?: 0) }) { Text("Guardar", color = p.accent) } },
+        dismissButton = { Row { extra(); TextButton(onDismiss) { Text("Cancelar", color = p.muted) } } })
+}
+
+@Composable
+private fun RecurringDialog(s: Snapshot, r: Recurring, a: Actions, onClose: () -> Unit) {
+    val p = P
+    var name by remember { mutableStateOf(r.name) }
+    var amount by remember { mutableStateOf(if (r.amount > 0) r.amount.toString() else "") }
+    var kind by remember { mutableStateOf(r.kind) }
+    var period by remember { mutableStateOf(r.period) }
+    var cat by remember { mutableStateOf(r.category) }
+    var auto by remember { mutableStateOf(r.autoAdd) }
+    var days by remember { mutableStateOf(((r.next - Dates.startOfDay(System.currentTimeMillis())) / Dates.DAY).coerceAtLeast(0).toString()) }
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (r.id == 0L) "Nuevo pago programado" else r.name, style = T.h2, color = p.ink) },
+        text = {
+            Column {
+                Segmented(listOf("Gasto", "Ingreso"), kind.ordinal) { kind = Kind.entries[it] }
+                Spacer(Modifier.height(10.dp))
+                Field(name, { name = it }, "Nombre (Netflix, arriendo…)")
+                Spacer(Modifier.height(8.dp))
+                Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", number = true)
+                Spacer(Modifier.height(8.dp))
+                Field(days, { v -> days = v.filter { it.isDigit() }.take(3) }, "¿En cuántos días es el próximo?", number = true)
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Period.entries.forEach { Chip(it.label, it == period, { period = it }) }
+                }
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    s.cats.filter { it.kind == kind }.take(10).forEach { Chip(it.name, it.name == cat, { cat = it.name }, it.emoji) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Registrarlo solo, sin preguntar", style = T.small, color = p.ink, modifier = Modifier.weight(1f))
+                    Switch(auto, { auto = it }, colors = SwitchDefaults.colors(checkedTrackColor = p.accent))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val v = amount.toLongOrNull() ?: 0
+                if (name.isNotBlank() && v > 0) {
+                    a.saveRecurring(r.copy(name = name.trim(), amount = v, kind = kind, period = period, category = cat, autoAdd = auto,
+                        next = Dates.startOfDay(System.currentTimeMillis()) + (days.toLongOrNull() ?: 0) * Dates.DAY + 9 * 3_600_000L))
+                    onClose()
+                } else a.toast("Escribe nombre y monto")
+            }) { Text("Guardar", color = p.accent) }
+        },
+        dismissButton = {
+            Row {
+                if (r.id != 0L) TextButton({ a.deleteRecurring(r.id); onClose() }) { Text("Borrar", color = p.expense) }
+                TextButton(onClose) { Text("Cancelar", color = p.muted) }
+            }
+        })
+}
+
+@Composable
+private fun GoalDialog(g: Goal, a: Actions, onClose: () -> Unit) {
+    val p = P
+    var name by remember { mutableStateOf(g.name) }
+    var emoji by remember { mutableStateOf(g.emoji) }
+    var target by remember { mutableStateOf(if (g.target > 0) g.target.toString() else "") }
+    var months by remember { mutableStateOf(if (g.deadline > 0) ((g.deadline - System.currentTimeMillis()) / (30 * Dates.DAY)).coerceAtLeast(1).toString() else "") }
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (g.id == 0L) "Nueva meta" else g.name, style = T.h2, color = p.ink) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("🎯", "✈️", "💻", "🏠", "🚗", "🎓", "🛟", "🎁").forEach { e ->
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (e == emoji) p.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable { emoji = e }, contentAlignment = Alignment.Center) { Text(e) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Field(name, { name = it }, "Nombre de la meta")
+                Spacer(Modifier.height(8.dp))
+                Field(target, { v -> target = v.filter { it.isDigit() }.take(12) }, "Monto objetivo", number = true)
+                Spacer(Modifier.height(8.dp))
+                Field(months, { v -> months = v.filter { it.isDigit() }.take(3) }, "¿En cuántos meses? (opcional)", number = true)
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val t = target.toLongOrNull() ?: 0
+                if (name.isNotBlank() && t > 0) {
+                    a.saveGoal(g.copy(name = name.trim(), emoji = emoji, target = t, deadline = months.toLongOrNull()?.let { System.currentTimeMillis() + it * 30 * Dates.DAY } ?: 0))
+                    onClose()
+                } else a.toast("Escribe nombre y monto")
+            }) { Text("Guardar", color = p.accent) }
+        },
+        dismissButton = {
+            Row {
+                if (g.id != 0L) TextButton({ a.deleteGoal(g.id); onClose() }) { Text("Borrar", color = p.expense) }
+                TextButton(onClose) { Text("Cancelar", color = p.muted) }
+            }
+        })
+}
