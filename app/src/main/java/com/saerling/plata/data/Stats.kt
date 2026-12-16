@@ -73,8 +73,7 @@ object Stats {
     /** Fondo de emergencia: saldo, meta y cuántos meses de gastos cubre (promedio de los últimos 3 ciclos con datos). */
     fun emergency(s: Snapshot, now: Long = System.currentTimeMillis()): Emergency {
         val m = months(s, 4, now).dropLast(1).map { it.third }.filter { it > 0 }
-        val cur = summary(s, now).expense
-        val avg = if (m.isNotEmpty()) m.sum() / m.size else cur
+        val avg = if (m.isNotEmpty()) m.sum() / m.size else summary(s, now).expense
         val suggested = avg * 3
         val target = if (s.settings.fundTarget > 0) s.settings.fundTarget else suggested
         val bal = s.fundBalance

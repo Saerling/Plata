@@ -6,7 +6,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
@@ -30,12 +33,10 @@ private fun Int.dp2px(d: Float) = this * d
 @Composable
 fun CountingMoney(value: Long, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     val hide = LocalHide.current
-    val from = remember { longArrayOf(value) }
-    val f = remember { Animatable(1f) }
+    var shown by remember { mutableLongStateOf(value) }
     LaunchedEffect(value) {
-        if (from[0] != value) { f.snapTo(0f); f.animateTo(1f, tween(700, easing = Smooth)) }
+        val start = shown
+        if (start != value) Animatable(0f).animateTo(1f, tween(700, easing = Smooth)) { shown = start + ((value - start) * this.value).toLong() }
     }
-    val shown = from[0] + ((value - from[0]) * f.value).toLong()
-    if (f.value >= 1f) from[0] = value
     Text(money(shown, hide), style = style, color = color, modifier = modifier, maxLines = 1)
 }

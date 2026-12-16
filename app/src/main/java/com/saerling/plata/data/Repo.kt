@@ -187,8 +187,10 @@ class Repo(private val ctx: Context) {
             var next = r.next
             var n = 0
             while (next <= now && n < 24) {
-                db.upsertTx(Tx(amount = r.amount, kind = r.kind, category = r.category, merchant = r.name, ts = next,
-                    source = Source.RECURRING, pending = !r.autoAdd, recurringId = r.id))
+                val t = Tx(amount = r.amount, kind = r.kind, category = r.category, merchant = r.name, ts = next,
+                    source = Source.RECURRING, pending = !r.autoAdd, recurringId = r.id)
+                db.upsertTx(t)
+                autoFund(t)
                 next = Dates.next(next, r.period); n++
             }
             if (n > 0) db.upsertRecurring(r.copy(next = next))
