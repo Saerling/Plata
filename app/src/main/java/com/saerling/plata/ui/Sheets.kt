@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -227,4 +229,90 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, onDone: () -> Uni
             TextButton({ st.selectedDateMillis?.let { ts = it + 12 * 3_600_000L }; picking = false }) { Text("Listo") }
         }) { DatePicker(st) }
     }
+}
+
+/** Fondo de emergencia: apartar, usar, meta y porcentaje automático de cada ingreso. */
+@Composable
+fun FundSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
+    val p = P
+    val e = remember(s.fund, s.txs, s.settings) { com.saerling.plata.data.Stats.emergency(s) }
+    var mode by remember { mutableStateOf(0) }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var editTarget by remember { mutableStateOf(false) }
+    val hide = LocalHide.current
+    Sheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(p.accentSoft), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Shield, null, tint = p.accent)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Fondo de emergencia", style = T.h2, color = p.ink)
+                Text("Para imprevistos: salud, un daño, quedarte sin ingresos.", style = T.small, color = p.muted)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                CountingMoney(e.balance, T.hero, p.ink)
+                Text(
+                    if (e.avgMonth > 0) "Cubre ${String.format(java.util.Locale("es"), "%.1f", e.months)} meses de tus gastos (${money(e.avgMonth, hide)} al mes)"
+                    else "Registra unos días de gastos y te digo cuántos meses cubre",
+                    style = T.small, color = p.muted,
+                )
+            }
+            Ring(e.pct, 66.dp, 7.dp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Panel(Modifier.fillMaxWidth(), pad = 14.dp, onClick = { editTarget = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Meta", style = T.small, color = p.muted)
+                    Text(money(e.target, hide), style = T.num, color = p.ink)
+                }
+                Text(if (s.settings.fundTarget > 0) "Cambiar" else "Sugerida: 3 meses", style = T.small, color = p.accent)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Segmented(listOf("Apartar", "Usar"), mode) { mode = it }
+        Spacer(Modifier.height(10.dp))
+        Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", number = true, style = T.big)
+        Spacer(Modifier.height(8.dp))
+        Field(note, { note = it }, if (mode == 0) "Nota (opcional)" else "¿Para qué emergencia?")
+        Spacer(Modifier.height(10.dp))
+        PillButton(if (mode == 0) "Apartar al fondo" else "Usar del fondo", Modifier.fillMaxWidth()) {
+            val v = amount.toLongOrNull() ?: 0
+            when {
+                v <= 0 -> a.toast("Escribe el monto")
+                mode == 1 && v > e.balance -> a.toast("El fondo tiene ${Money.fmt(e.balance)}")
+                else -> { a.addFund(if (mode == 0) v else -v, note.trim().ifBlank { if (mode == 0) "Aporte" else "Emergencia" }); amount = ""; note = "" }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Apartar solo de cada ingreso", style = T.label, color = p.muted)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 5, 10, 15, 20).forEach { pct -> Chip(if (pct == 0) "No" else "$pct %", s.settings.fundPct == pct, { a.settings { it.copy(fundPct = pct) } }) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Cuando confirmes un ingreso, Plata suma ese porcentaje al fondo.", style = T.small, color = p.faint)
+        if (s.fund.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Historial", style = T.label, color = p.muted)
+            Spacer(Modifier.height(4.dp))
+            s.fund.take(15).forEach { m ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.note.ifBlank { if (m.amount > 0) "Aporte" else "Retiro" }, style = T.bodyM, color = p.ink, maxLines = 1)
+                        Text(Dates.dayLabel(m.ts), style = T.small, color = p.faint)
+                    }
+                    Text(money(m.amount, hide, true), style = T.num, color = if (m.amount > 0) p.accent else p.expense)
+                    IconBtn(Icons.Rounded.Close, "Quitar movimiento del fondo", tint = p.faint) { a.deleteFund(m.id) }
+                }
+            }
+        }
+    }
+    if (editTarget) AmountDialog("Meta del fondo", "Lo usual es de 3 a 6 meses de gastos: ${Money.fmt(e.suggested)} a ${Money.fmt(e.avgMonth * 6)}. Deja 0 para la sugerida.", s.settings.fundTarget,
+        onDismiss = { editTarget = false }) { v -> a.settings { it.copy(fundTarget = v) }; editTarget = false }
 }

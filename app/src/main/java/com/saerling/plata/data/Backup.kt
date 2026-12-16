@@ -13,10 +13,11 @@ object Backup {
         } })
         put("cats", JSONArray().apply { s.cats.forEach { c -> put(JSONObject().put("name", c.name).put("emoji", c.emoji).put("color", c.color).put("kind", c.kind.name).put("budget", c.budget)) } })
         put("rec", JSONArray().apply { s.recurring.forEach { r -> put(JSONObject().put("name", r.name).put("amount", r.amount).put("kind", r.kind.name).put("category", r.category).put("period", r.period.name).put("next", r.next).put("active", r.active).put("auto", r.autoAdd)) } })
+        put("fund", JSONArray().apply { s.fund.forEach { f -> put(JSONObject().put("amount", f.amount).put("ts", f.ts).put("note", f.note)) } })
         put("goals", JSONArray().apply { s.goals.forEach { g -> put(JSONObject().put("name", g.name).put("emoji", g.emoji).put("target", g.target).put("saved", g.saved).put("deadline", g.deadline)) } })
     }.toString()
 
-    data class Restored(val tx: List<Tx>, val cats: List<Category>, val rec: List<Recurring>, val goals: List<Goal>)
+    data class Restored(val tx: List<Tx>, val cats: List<Category>, val rec: List<Recurring>, val goals: List<Goal>, val fund: List<FundMove> = emptyList())
 
     fun fromJson(text: String): Restored {
         val o = JSONObject(text)
@@ -36,7 +37,8 @@ object Backup {
         val goals = arr("goals").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) }.map { j ->
             Goal(name = j.getString("name"), emoji = j.optString("emoji", "🎯"), target = j.getLong("target"), saved = j.optLong("saved"), deadline = j.optLong("deadline"))
         } }
-        return Restored(tx, cats, rec, goals)
+        val fund = arr("fund").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) }.map { j -> FundMove(amount = j.getLong("amount"), ts = j.getLong("ts"), note = j.optString("note")) } }
+        return Restored(tx, cats, rec, goals, fund)
     }
 
     fun toCsv(txs: List<Tx>): String = buildString {

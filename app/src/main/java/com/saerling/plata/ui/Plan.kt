@@ -60,7 +60,7 @@ private sealed interface PlanEdit {
 }
 
 @Composable
-fun Plan(s: Snapshot, a: Actions) {
+fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
     val p = P
     val sum = remember(s) { Stats.summary(s) }
     val spentBy = remember(sum) { sum.byCat.associate { it.cat.name to it.total } }
@@ -72,7 +72,7 @@ fun Plan(s: Snapshot, a: Actions) {
         item { Box(Modifier.statusBarsPadding()) { ScreenHeader("Plan", "Presupuesto, pagos programados y metas") } }
         item {
             Spacer(Modifier.height(8.dp))
-            Panel(Modifier.fillMaxWidth(), onClick = { edit = PlanEdit.Budget }) {
+            Panel(Modifier.fillMaxWidth().appear(0), onClick = { edit = PlanEdit.Budget }) {
                 Column {
                     Text("Presupuesto del ciclo", style = T.small, color = p.muted)
                     Spacer(Modifier.height(6.dp))
@@ -89,6 +89,22 @@ fun Plan(s: Snapshot, a: Actions) {
                         else "Toca para fijar cuánto quieres gastar por ciclo",
                         style = T.small, color = p.faint,
                     )
+                }
+            }
+        }
+        item {
+            val e = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
+            SectionTitle("Fondo de emergencia")
+            Panel(Modifier.fillMaxWidth().appear(1), onClick = onFund) {
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        MoneyText(e.balance, T.big)
+                        Text("  de ${money(e.target, LocalHide.current)}", style = T.body, color = p.muted)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Bar(e.pct, p.accent, 8.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (s.settings.fundPct > 0) "Apartas el ${s.settings.fundPct} % de cada ingreso" else "Toca para apartar o activar un porcentaje automático", style = T.small, color = p.faint)
                 }
             }
         }

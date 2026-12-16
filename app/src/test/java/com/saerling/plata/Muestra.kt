@@ -2,6 +2,7 @@ package com.saerling.plata
 
 import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Defaults
+import com.saerling.plata.data.FundMove
 import com.saerling.plata.data.Goal
 import com.saerling.plata.data.Kind
 import com.saerling.plata.data.Period
@@ -46,8 +47,9 @@ object Muestra {
                 Recurring(1, "Internet Claro", 89_000, Kind.EXPENSE, "Facturas", Period.MONTHLY, now + 4 * d),
                 Recurring(2, "Spotify", 16_900, Kind.EXPENSE, "Suscripciones", Period.MONTHLY, now + 9 * d),
             ),
+            fund = listOf(FundMove(1, 280_000, now - 6 * d, "10 % de Nómina"), FundMove(2, 1_500_000, now - 40 * d, "Aporte inicial"), FundMove(3, -200_000, now - 20 * d, "Odontólogo")),
             goals = listOf(Goal(1, "Viaje a Cartagena", "✈️", 2_000_000, 740_000, now + 120 * d)),
-            settings = Settings(name = "Juan", budget = 2_400_000, onboarded = true), loaded = true,
+            settings = Settings(name = "Juan", budget = 2_400_000, onboarded = true, fundPct = 10), loaded = true,
         )
     }
 }

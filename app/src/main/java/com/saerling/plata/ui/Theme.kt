@@ -10,7 +10,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import com.saerling.plata.R
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.saerling.plata.data.ThemeMode
@@ -39,17 +44,23 @@ val Dark = Palette(
 val LocalP = staticCompositionLocalOf { Light }
 val P: Palette @Composable get() = LocalP.current
 
+/** Geist (OFL, Vercel): una sola fuente variable de 165 KB para todo el texto; las cifras usan dígitos tabulares. */
+@OptIn(ExperimentalTextApi::class)
+val Geist = FontFamily(
+    listOf(400, 500, 600, 700).map { w -> Font(R.font.geist, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
+)
+
 object T {
     /** Cifras con dígitos de ancho fijo: los montos no "bailan" al cambiar. */
-    val hero = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.03).em, fontFeatureSettings = "tnum")
-    val big = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
-    val title = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
-    val h2 = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
-    val body = TextStyle(fontSize = 15.sp, letterSpacing = 0.sp)
-    val bodyM = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    val num = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
-    val small = TextStyle(fontSize = 13.sp, letterSpacing = 0.sp)
-    val label = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.02.em)
+    val hero = TextStyle(fontFamily = Geist, fontSize = 42.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.045).em, fontFeatureSettings = "tnum")
+    val big = TextStyle(fontFamily = Geist, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
+    val title = TextStyle(fontFamily = Geist, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+    val h2 = TextStyle(fontFamily = Geist, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
+    val body = TextStyle(fontFamily = Geist, fontSize = 15.sp, letterSpacing = 0.sp)
+    val bodyM = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    val num = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val small = TextStyle(fontFamily = Geist, fontSize = 13.sp, letterSpacing = 0.sp)
+    val label = TextStyle(fontFamily = Geist, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.02.em)
 }
 
 @Composable
@@ -60,5 +71,9 @@ fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         surfaceVariant = p.surface2, outline = p.line, onPrimary = Color.Black, surfaceContainerHigh = p.surface, surfaceContainerLow = p.surface)
     else lightColorScheme(primary = p.accent, background = p.bg, surface = p.surface, onSurface = p.ink, onBackground = p.ink,
         surfaceVariant = p.surface2, outline = p.line, onPrimary = Color.White, surfaceContainerHigh = p.surface, surfaceContainerLow = p.surface)
-    CompositionLocalProvider(LocalP provides p) { MaterialTheme(colorScheme = scheme, content = content) }
+    val type = androidx.compose.material3.Typography().let { t ->
+        t.copy(bodyLarge = t.bodyLarge.copy(fontFamily = Geist), bodyMedium = t.bodyMedium.copy(fontFamily = Geist), labelLarge = t.labelLarge.copy(fontFamily = Geist),
+            titleLarge = t.titleLarge.copy(fontFamily = Geist), headlineSmall = t.headlineSmall.copy(fontFamily = Geist))
+    }
+    CompositionLocalProvider(LocalP provides p) { MaterialTheme(colorScheme = scheme, typography = type, content = content) }
 }

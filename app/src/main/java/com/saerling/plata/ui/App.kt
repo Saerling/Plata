@@ -3,6 +3,7 @@ package com.saerling.plata.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,6 +81,8 @@ interface Actions {
     fun notificationAccess(): Boolean = true
     fun requestPostNotifications() {}
     fun wipe() {}
+    fun addFund(amount: Long, note: String) {}
+    fun deleteFund(id: Long) {}
     fun toast(msg: String) {}
 }
 
@@ -94,6 +97,7 @@ sealed interface Overlay {
     data class Edit(val tx: Tx) : Overlay
     data class Ask(val q: String = "") : Overlay
     data object Settings : Overlay
+    data object Fund : Overlay
 }
 
 /** Pantalla raíz. [initial] permite abrir directo un panel (desde el widget, un atajo o una notificación). */
@@ -112,7 +116,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
             }, label = "tab") { t ->
                 when (t) {
                     Tab.HOME -> Home(s, a, onOverlay) { tab = it }
-                    Tab.PLAN -> Plan(s, a)
+                    Tab.PLAN -> Plan(s, a) { onOverlay(Overlay.Fund) }
                     Tab.STATS -> StatsScreen(s)
                     Tab.SEARCH -> Search(s) { onOverlay(Overlay.Edit(it)) }
                 }
@@ -132,6 +136,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
             when (overlay) {
                 is Overlay.Add -> AddSheet(s, a, overlay, onDismiss = { onOverlay(null) })
                 is Overlay.Edit -> EditSheet(s, a, overlay.tx, onDismiss = { onOverlay(null) })
+                Overlay.Fund -> FundSheet(s, a, onDismiss = { onOverlay(null) })
                 else -> {}
             }
             if (overlay != null) BackHandler { onOverlay(null) }
@@ -157,12 +162,18 @@ fun Dock(tab: Tab, modifier: Modifier, onTab: (Tab) -> Unit, onAdd: () -> Unit) 
                 }
             }
             val sel = t == tab
-            Column(
+            // La pestaña activa se ensancha y muestra su nombre, como un dock.
+            Row(
                 Modifier.clip(CircleShape).background(if (sel) p.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable { onTab(t) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+                    .padding(horizontal = if (sel) 14.dp else 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(t.icon, t.label, tint = if (sel) p.ink else p.faint, modifier = Modifier.size(22.dp))
+                Icon(t.icon, t.label, tint = if (sel) p.ink else p.faint, modifier = Modifier.size(21.dp))
+                if (sel) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (t == Tab.STATS) "Datos" else t.label, style = T.label.copy(fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.ink, maxLines = 1)
+                }
             }
         }
     }

@@ -207,7 +207,7 @@ class MainActivity : FragmentActivity() {
             val n = runCatching {
                 if (text.trimStart().startsWith("{")) {
                     val r = Backup.fromJson(text)
-                    r.cats.forEach(repo::saveCategory); r.rec.forEach(repo::saveRecurring); r.goals.forEach(repo::saveGoal); repo.importAll(r.tx)
+                    r.cats.forEach(repo::saveCategory); r.rec.forEach(repo::saveRecurring); r.goals.forEach(repo::saveGoal); repo.importFund(r.fund); repo.importAll(r.tx)
                     r.tx.size
                 } else {
                     val l = Backup.fromCsv(text) { d, k -> repo.guessCategory(d, k) }
@@ -265,6 +265,8 @@ class MainActivity : FragmentActivity() {
         }
         override fun notificationAccess(): Boolean = access
         override fun requestPostNotifications() { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        override fun addFund(amount: Long, note: String) { repo.addFund(amount, note); toast(if (amount > 0) "Apartado al fondo" else "Retirado del fondo") }
+        override fun deleteFund(id: Long) { repo.deleteFund(id) }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }
     }

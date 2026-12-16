@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SouthWest
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +52,12 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, onTab: (Tab) ->
     val recent = remember(s.txs) { s.txs.filter { !it.pending }.take(40).groupBy { Dates.startOfDay(it.ts) }.toList() }
     val pending = s.pending
     val access = a.notificationAccess()
+    val emergency = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
+    val week = remember(s.txs) { Stats.daily(s, Dates.startOfDay(System.currentTimeMillis()) - 6 * Dates.DAY, Dates.startOfDay(System.currentTimeMillis()) + Dates.DAY) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
         item(key = "head") {
-            Row(Modifier.statusBarsPadding().padding(top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Logo()
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -69,29 +74,9 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, onTab: (Tab) ->
             }
         }
         item(key = "hero") {
-            Panel(Modifier.fillMaxWidth(), pad = 22.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Balance del ciclo", style = T.small, color = p.muted)
-                        Spacer(Modifier.height(6.dp))
-                        MoneyText(sum.income - sum.expense, T.hero)
-                        Spacer(Modifier.height(4.dp))
-                        val diff = sum.expense - sum.prevExpense
-                        if (sum.prevExpense > 0) Text(
-                            (if (diff > 0) "Gastas ${money(diff, LocalHide.current)} más" else "Gastas ${money(-diff, LocalHide.current)} menos") + " que el ciclo pasado",
-                            style = T.small, color = if (diff > 0) p.expense else p.accent,
-                        )
-                    }
-                    if (sum.budget > 0) Ring(sum.usedPct, 72.dp, 8.dp)
-                }
-            }
+            Box(Modifier.appear(0)) { Hero(s, sum, emergency) { onOverlay(Overlay.Fund) } }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Ingresos", sum.income, p.accent, Icons.Rounded.SouthWest)
-                Stat("Gastos", sum.expense, p.expense, Icons.Rounded.NorthEast)
-            }
-            Spacer(Modifier.height(10.dp))
-            SafeCard(sum.safeToday, sum.left, sum.daysLeft, sum.budget, sum.usedPct) { onTab(Tab.PLAN) }
+            Box(Modifier.appear(1)) { SafeCard(sum.safeToday, sum.left, sum.daysLeft, sum.budget, sum.usedPct, week) { onTab(Tab.PLAN) } }
         }
         if (!access) item(key = "access") {
             Spacer(Modifier.height(10.dp))
@@ -117,7 +102,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, onTab: (Tab) ->
         recent.forEach { (day, list) ->
             item(key = "d$day") {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp)) {
-                    Text(Dates.dayLabel(day), style = T.label, color = p.muted, modifier = Modifier.weight(1f))
+                    Text(Dates.dayLabel(day).uppercase(), style = T.label.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.08f, androidx.compose.ui.unit.TextUnitType.Em)), color = p.faint, modifier = Modifier.weight(1f))
                     val net = list.sumOf { it.signed }
                     Text(money(net, LocalHide.current, true), style = T.label, color = p.faint)
                 }
@@ -146,7 +131,7 @@ fun Logo(size: androidx.compose.ui.unit.Dp = 36.dp) {
 }
 
 @Composable
-fun SafeCard(safe: Long, left: Long, days: Int, budget: Long, pct: Float, onClick: () -> Unit) {
+fun SafeCard(safe: Long, left: Long, days: Int, budget: Long, pct: Float, week: LongArray, onClick: () -> Unit) {
     val p = P
     Panel(Modifier.fillMaxWidth(), onClick = onClick) {
         Column {
@@ -158,7 +143,11 @@ fun SafeCard(safe: Long, left: Long, days: Int, budget: Long, pct: Float, onClic
             }
             Spacer(Modifier.height(8.dp))
             if (budget > 0) {
-                MoneyText(safe, T.big)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    CountingMoney(safe, T.big, p.ink, Modifier.weight(1f))
+                    // Últimos 7 días: hoy resaltado.
+                    Bars(week.map { it.toFloat() }, p.faint, Modifier.size(84.dp, 30.dp), highlight = week.size - 1)
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     if (left >= 0) "Te quedan ${money(left, LocalHide.current)} para $days días, contando lo programado."
@@ -215,6 +204,107 @@ fun EmptyHint(onAdd: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(onClick = onAdd).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text("Agregar el primero", style = T.small, color = p.ink)
+        }
+    }
+}
+
+
+/** Tarjeta principal: lo disponible del ciclo, su composición y el fondo de emergencia, en una sola pieza oscura. */
+@Composable
+fun Hero(s: Snapshot, sum: com.saerling.plata.data.Summary, e: com.saerling.plata.data.Emergency, onFund: () -> Unit) {
+    val p = P
+    val ink = if (p.dark) p.surface else androidx.compose.ui.graphics.Color(0xFF15171A)
+    val on = androidx.compose.ui.graphics.Color(0xFFF4F3EF)
+    val dim = on.copy(alpha = 0.56f)
+    val hide = LocalHide.current
+    val glow = androidx.compose.ui.graphics.Brush.radialGradient(
+        listOf(p.accent.copy(alpha = 0.34f), androidx.compose.ui.graphics.Color.Transparent),
+        center = androidx.compose.ui.geometry.Offset(900f, -80f), radius = 820f,
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(ink).background(glow)
+            .border(1.dp, on.copy(alpha = if (p.dark) 0.06f else 0f), RoundedCornerShape(28.dp)),
+    ) {
+        Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text("Disponible este ciclo", style = T.small, color = dim)
+                    Spacer(Modifier.height(6.dp))
+                    CountingMoney(sum.available, T.hero, on)
+                }
+                if (sum.budget > 0) Box(Modifier.padding(top = 2.dp)) { HeroRing(sum.usedPct, on) }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row {
+                Column(Modifier.weight(1f)) {
+                    Text("Ingresos", style = T.small, color = dim)
+                    Text(money(sum.income, hide), style = T.num, color = on)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Gastos", style = T.small, color = dim)
+                    Text(money(sum.expense, hide), style = T.num, color = on)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Al fondo", style = T.small, color = dim)
+                    Text(money(sum.fundNet, hide), style = T.num, color = on)
+                }
+            }
+            if (sum.byCat.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                // Composición del gasto: una barra segmentada con los colores de cada categoría.
+                Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val top = sum.byCat.take(6)
+                    val rest = sum.expense - top.sumOf { it.total }
+                    top.forEach { c -> Box(Modifier.weight(c.total.toFloat().coerceAtLeast(1f)).fillMaxSize().background(androidx.compose.ui.graphics.Color(c.cat.color))) }
+                    if (rest > 0) Box(Modifier.weight(rest.toFloat()).fillMaxSize().background(on.copy(alpha = 0.2f)))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(sum.byCat.take(3).joinToString("  ·  ") { "${it.cat.emoji} ${it.cat.name}" }, style = T.small, color = dim, maxLines = 1)
+            }
+        }
+        // Fondo de emergencia: dentro del balance, separado por una línea fina.
+        Box(Modifier.fillMaxWidth().height(1.dp).background(on.copy(alpha = 0.08f)))
+        Row(Modifier.fillMaxWidth().clickable(onClick = onFund).padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(on.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Shield, null, tint = p.accent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Fondo de emergencia", style = T.small, color = dim)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(money(e.balance, hide), style = T.num.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp)), color = on)
+                    Text(
+                        if (e.balance <= 0) "  Empieza hoy" else "  " + String.format(java.util.Locale("es"), "%.1f", e.months) + " meses cubiertos",
+                        style = T.small, color = if (e.balance > 0) p.accent else dim,
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(on.copy(alpha = 0.1f))) {
+                    Box(Modifier.fillMaxWidth(e.pct.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(p.accent))
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = dim)
+        }
+    }
+}
+
+@Composable
+private fun HeroRing(pct: Float, on: androidx.compose.ui.graphics.Color) {
+    val p = P
+    val a by androidx.compose.animation.core.animateFloatAsState(pct.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900, easing = Smooth), label = "hring")
+    val color = when { pct >= 1f -> p.expense; pct >= 0.8f -> p.warn; else -> p.accent }
+    Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(62.dp)) {
+            val sw = 6.dp.toPx()
+            val r = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw)
+            val o = androidx.compose.ui.geometry.Offset(sw / 2, sw / 2)
+            drawArc(on.copy(alpha = 0.12f), -90f, 360f, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            drawArc(color, -90f, 360f * a, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${(pct * 100).toInt()}%", style = T.label, color = on)
+            Text("usado", style = T.label.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)), color = on.copy(alpha = 0.5f))
         }
     }
 }

@@ -15,6 +15,7 @@ object Asistente {
         "¿Qué puedo hacer para ahorrar más?",
         "¿Cuánto se me va en gastos hormiga?",
         "¿Cuánto pago en suscripciones?",
+        "¿Cómo va mi fondo de emergencia?",
     )
 
     private fun norm(s: String) = s.lowercase(Locale.ROOT).replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
@@ -65,6 +66,12 @@ object Asistente {
             val cat = exp.filter { it.category == "Suscripciones" }.sumOf { it.amount }
             return if (subs.isEmpty() && cat == 0L) "No tengo suscripciones registradas. Agrégalas en Plan › Programados y te aviso antes de cada cobro."
             else "Pagas unos ${Money.fmt(maxOf(month, cat))} al mes en suscripciones y pagos fijos" + if (subs.isNotEmpty()) ": " + subs.take(5).joinToString { "${it.name} ${Money.fmt(it.amount)}" } + "." else "."
+        }
+        if (l.contains("emergencia") || l.contains("fondo") || l.contains("colchon")) {
+            val e = Stats.emergency(s, now)
+            if (e.balance <= 0) return "Aún no tienes fondo de emergencia. Lo recomendado es juntar unos ${Money.fmt(e.suggested)} (3 meses de tus gastos). Puedes apartar desde Inicio o activar un porcentaje automático de cada ingreso."
+            val months = String.format(java.util.Locale("es"), "%.1f", e.months)
+            return "Tu fondo de emergencia tiene ${Money.fmt(e.balance)}: cubre unos $months meses de gastos. Vas en el ${(e.pct * 100).toInt()} % de la meta de ${Money.fmt(e.target)}."
         }
         if (l.contains("ahorr") || l.contains("consejo") || l.contains("recort")) return tips(s, sum)
         if (l.contains("ingres") || l.contains("gane") || l.contains("me pagaron")) {

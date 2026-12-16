@@ -28,6 +28,10 @@ data class Settings(
     val anyApp: Boolean = false,
     val antLimit: Long = 20_000,
     val onboarded: Boolean = false,
+    /** Meta del fondo de emergencia; 0 = sugerida (3 meses de gastos). */
+    val fundTarget: Long = 0,
+    /** Porcentaje de cada ingreso que se aparta solo al fondo. */
+    val fundPct: Int = 0,
 )
 
 data class Snapshot(
@@ -36,11 +40,13 @@ data class Snapshot(
     val rules: Map<String, String> = emptyMap(),
     val recurring: List<Recurring> = emptyList(),
     val goals: List<Goal> = emptyList(),
+    val fund: List<FundMove> = emptyList(),
     val settings: Settings = Settings(),
     val loaded: Boolean = false,
 ) {
     val catMap: Map<String, Category> by lazy { cats.associateBy { it.name } }
     val pending: List<Tx> by lazy { txs.filter { it.pending } }
+    val fundBalance: Long by lazy { fund.sumOf { it.amount } }
     fun cat(name: String): Category = catMap[name] ?: Category(name, "•", 0xFFADB5BD)
 }
 
@@ -65,7 +71,7 @@ class Repo(private val ctx: Context) {
     }
 
     private fun reload() {
-        _state.value = Snapshot(db.allTx(), db.categories(), db.rules(), db.recurring(), db.goals(), readSettings(), loaded = true)
+        _state.value = Snapshot(db.allTx(), db.categories(), db.rules(), db.recurring(), db.goals(), db.fund(), readSettings(), loaded = true)
         Widgets.refresh(ctx)
     }
 
@@ -80,6 +86,7 @@ class Repo(private val ctx: Context) {
         prefs.getBoolean("autoConfirm", false), prefs.getBoolean("notify", true), prefs.getBoolean("hide", false),
         prefs.getBoolean("lock", false), ThemeMode.entries[prefs.getInt("theme", 0)], prefs.getBoolean("anyApp", false),
         prefs.getLong("antLimit", 20_000), prefs.getBoolean("onboarded", false),
+        prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0),
     )
 
     fun settings(): Settings = _state.value.settings
@@ -89,7 +96,8 @@ class Repo(private val ctx: Context) {
         prefs.edit().putString("name", s.name).putInt("cycleDay", s.cycleDay).putLong("budget", s.budget)
             .putBoolean("autoConfirm", s.autoConfirm).putBoolean("notify", s.notifyDetections).putBoolean("hide", s.hideAmounts)
             .putBoolean("lock", s.lock).putInt("theme", s.theme.ordinal).putBoolean("anyApp", s.anyApp)
-            .putLong("antLimit", s.antLimit).putBoolean("onboarded", s.onboarded).apply()
+            .putLong("antLimit", s.antLimit).putBoolean("onboarded", s.onboarded)
+            .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).apply()
         _state.value = _state.value.copy(settings = s)
         Widgets.refresh(ctx)
     }
@@ -102,21 +110,35 @@ class Repo(private val ctx: Context) {
 
     fun save(t: Tx, learn: Boolean = true) = write {
         if (learn && t.merchant.isNotBlank()) db.learn(Categorizer.key(t.merchant), t.category)
+        val wasCounted = t.id != 0L && _state.value.txs.firstOrNull { it.id == t.id }?.pending == false
         db.upsertTx(t)
+        if (!wasCounted) autoFund(t)
     }
 
+    /** Si el usuario lo pidió, aparta solo un porcentaje de cada ingreso confirmado. */
+    private fun autoFund(t: Tx) {
+        val pct = _state.value.settings.fundPct
+        if (pct > 0 && t.kind == Kind.INCOME && !t.pending) db.addFund(FundMove(amount = t.amount * pct / 100, ts = t.ts, note = "${pct} % de ${t.title}"))
+    }
+
+    fun addFund(amount: Long, note: String) = write { if (amount != 0L) db.addFund(FundMove(amount = amount, note = note)) }
+    fun deleteFund(id: Long) = write { db.deleteFund(id) }
+    fun importFund(list: List<FundMove>) = write { list.forEach(db::addFund) }
+
     fun confirm(t: Tx) = save(t.copy(pending = false))
-    fun confirmAll() = write { _state.value.pending.forEach { db.upsertTx(it.copy(pending = false)) } }
+    fun confirmAll() = write { _state.value.pending.forEach { val t = it.copy(pending = false); db.upsertTx(t); autoFund(t) } }
     fun delete(id: Long) = write { db.deleteTx(id) }
     fun restore(t: Tx) = write { db.upsertTx(t.copy(id = 0)) }
 
     fun addDrafts(drafts: List<Draft>, source: Source) = write {
         val s = _state.value
         val inc = s.cats.filter { it.kind == Kind.INCOME }.map { it.name }.toSet()
-        db.insertMany(drafts.map { d ->
+        val list = drafts.map { d ->
             Tx(amount = d.amount, kind = d.kind, category = d.category ?: Categorizer.guess(d.text, d.kind, s.rules, Defaults.keywords, inc),
                 merchant = d.text.take(40), ts = d.ts, source = source)
-        })
+        }
+        db.insertMany(list)
+        list.forEach(::autoFund)
     }
 
     fun importAll(list: List<Tx>) = write { db.insertMany(list) }
@@ -141,6 +163,7 @@ class Repo(private val ctx: Context) {
             account = d.bank, method = d.method, pending = !snap.settings.autoConfirm || d.method == "USD",
             note = if (d.method == "USD") "Monto en dólares: revísalo" else "", raw = d.raw)
         val id = db.upsertTx(t)
+        autoFund(t)
         reload()
         t.copy(id = id)
     }

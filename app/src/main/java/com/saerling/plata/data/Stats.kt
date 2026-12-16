@@ -19,7 +19,13 @@ data class Summary(
     val antTotal: Long,
     val antCount: Int,
     val prevExpense: Long,
-)
+    /** Lo apartado al fondo (neto) en este ciclo: sale de lo disponible. */
+    val fundNet: Long,
+) {
+    val available: Long get() = income - expense - fundNet
+}
+
+data class Emergency(val balance: Long, val target: Long, val suggested: Long, val avgMonth: Long, val months: Float, val pct: Float)
 
 object Stats {
     fun inRange(txs: List<Tx>, start: Long, end: Long) = txs.filter { !it.pending && it.ts in start until end }
@@ -60,7 +66,19 @@ object Stats {
         }.sortedByDescending { it.total }
         val ants = expenses.filter { it.category == "Gasto hormiga" || it.amount <= st.antLimit }
         return Summary(start, end, income, expense, budget, upcoming, if (budget > 0) safeToday else 0, left, daysLeft,
-            if (budget > 0) (expense.toFloat() / budget).coerceIn(0f, 1.5f) else 0f, byCat, ants.sumOf { it.amount }, ants.size, prevExpense)
+            if (budget > 0) (expense.toFloat() / budget).coerceIn(0f, 1.5f) else 0f, byCat, ants.sumOf { it.amount }, ants.size, prevExpense,
+            s.fund.filter { it.ts in start until end }.sumOf { it.amount })
+    }
+
+    /** Fondo de emergencia: saldo, meta y cuántos meses de gastos cubre (promedio de los últimos 3 ciclos con datos). */
+    fun emergency(s: Snapshot, now: Long = System.currentTimeMillis()): Emergency {
+        val m = months(s, 4, now).dropLast(1).map { it.third }.filter { it > 0 }
+        val cur = summary(s, now).expense
+        val avg = if (m.isNotEmpty()) m.sum() / m.size else cur
+        val suggested = avg * 3
+        val target = if (s.settings.fundTarget > 0) s.settings.fundTarget else suggested
+        val bal = s.fundBalance
+        return Emergency(bal, target, suggested, avg, if (avg > 0) bal.toFloat() / avg else 0f, if (target > 0) (bal.toFloat() / target).coerceIn(0f, 1f) else 0f)
     }
 
     /** Gasto por día del ciclo (para la gráfica de barras). */

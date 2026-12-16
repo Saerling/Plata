@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** SQLite del sistema, sin Room: cero código generado y arranque inmediato. */
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "plata.db", null, 1) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "plata.db", null, 2) {
 
     override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
 
@@ -19,9 +19,23 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "plata.db", null, 1) {
         db.execSQL("CREATE TABLE rec(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, amount INTEGER, kind INTEGER, category TEXT, period INTEGER, next INTEGER, active INTEGER, auto INTEGER)")
         db.execSQL("CREATE TABLE goal(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, emoji TEXT, target INTEGER, saved INTEGER, deadline INTEGER)")
         Defaults.categories.forEachIndexed { i, c -> db.insert("cat", null, catValues(c, i)) }
+        createFund(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    private fun createFund(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE IF NOT EXISTS fund(id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER, ts INTEGER, note TEXT)")
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createFund(db)
+    }
+
+    fun fund(): List<FundMove> = query("SELECT id,amount,ts,note FROM fund ORDER BY ts DESC") { c -> FundMove(c.getLong(0), c.getLong(1), c.getLong(2), c.getString(3) ?: "") }
+
+    fun addFund(m: FundMove) {
+        writableDatabase.insert("fund", null, ContentValues().apply { put("amount", m.amount); put("ts", m.ts); put("note", m.note) })
+    }
+
+    fun deleteFund(id: Long) { writableDatabase.delete("fund", "id=?", arrayOf(id.toString())) }
 
     private fun catValues(c: Category, pos: Int) = ContentValues().apply {
         put("name", c.name); put("emoji", c.emoji); put("color", c.color); put("kind", c.kind.ordinal); put("budget", c.budget); put("pos", pos)
@@ -104,6 +118,6 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "plata.db", null, 1) {
 
     fun wipe() {
         val db = writableDatabase
-        listOf("tx", "rule", "rec", "goal").forEach { db.delete(it, null, null) }
+        listOf("tx", "rule", "rec", "goal", "fund").forEach { db.delete(it, null, null) }
     }
 }

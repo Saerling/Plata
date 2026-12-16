@@ -46,6 +46,9 @@ data class Recurring(
     val autoAdd: Boolean = false,
 )
 
+/** Un movimiento del fondo de emergencia: positivo al apartar, negativo al usarlo. */
+data class FundMove(val id: Long = 0, val amount: Long, val ts: Long = System.currentTimeMillis(), val note: String = "")
+
 data class Goal(val id: Long = 0, val name: String, val emoji: String, val target: Long, val saved: Long, val deadline: Long = 0)
 
 object Defaults {
