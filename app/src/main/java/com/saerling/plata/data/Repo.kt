@@ -34,6 +34,14 @@ data class Settings(
     val fundPct: Int = 0,
     /** Buscar versiones nuevas de Plata al abrir (como mucho cada 12 h). */
     val autoUpdate: Boolean = true,
+    /** Pasaje (TransMilenio/SITP 2026: $3.550), viajes por día y días con transporte a la semana. */
+    val fare: Long = 3_550,
+    val trips: Int = 2,
+    val transportDays: Int = 5,
+    /** Porcentaje de lo que queda que se guarda para imprevistos. */
+    val bufferPct: Int = 8,
+    /** Precios del mercado corregidos por el usuario: id del producto → precio. */
+    val prices: Map<String, Long> = emptyMap(),
 )
 
 data class Snapshot(
@@ -89,6 +97,8 @@ class Repo(private val ctx: Context) {
         prefs.getBoolean("lock", false), ThemeMode.entries[prefs.getInt("theme", 0)], prefs.getBoolean("anyApp", false),
         prefs.getLong("antLimit", 20_000), prefs.getBoolean("onboarded", false),
         prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0), prefs.getBoolean("autoUpdate", true),
+        prefs.getLong("fare", 3_550), prefs.getInt("trips", 2), prefs.getInt("transportDays", 5), prefs.getInt("bufferPct", 8),
+        (prefs.getString("prices", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (k, v) -> v.toLongOrNull()?.let { k to it } } }.toMap(),
     )
 
     fun settings(): Settings = _state.value.settings
@@ -99,7 +109,9 @@ class Repo(private val ctx: Context) {
             .putBoolean("autoConfirm", s.autoConfirm).putBoolean("notify", s.notifyDetections).putBoolean("hide", s.hideAmounts)
             .putBoolean("lock", s.lock).putInt("theme", s.theme.ordinal).putBoolean("anyApp", s.anyApp)
             .putLong("antLimit", s.antLimit).putBoolean("onboarded", s.onboarded)
-            .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).putBoolean("autoUpdate", s.autoUpdate).apply()
+            .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).putBoolean("autoUpdate", s.autoUpdate)
+            .putLong("fare", s.fare).putInt("trips", s.trips).putInt("transportDays", s.transportDays).putInt("bufferPct", s.bufferPct)
+            .putString("prices", s.prices.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
         _state.value = _state.value.copy(settings = s)
         Widgets.refresh(ctx)
     }

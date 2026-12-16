@@ -54,6 +54,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
     val pending = s.pending
     val access = a.notificationAccess()
     val emergency = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
+    val survival = remember(s.txs, s.settings, s.recurring, s.fund) { Stats.survival(s) }
     val week = remember(s.txs) { Stats.daily(s, Dates.startOfDay(System.currentTimeMillis()) - 6 * Dates.DAY, Dates.startOfDay(System.currentTimeMillis()) + Dates.DAY) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
@@ -77,7 +78,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
         item(key = "hero") {
             Box(Modifier.appear(0)) { Hero(s, sum, emergency) { onOverlay(Overlay.Fund) } }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.appear(1)) { SafeCard(sum.safeToday, sum.left, sum.daysLeft, sum.budget, sum.usedPct, week) { onTab(Tab.PLAN) } }
+            Box(Modifier.appear(1)) { TodayCard(survival, week, onSimulate = { onOverlay(Overlay.Simulate) }, onAsk = { onOverlay(Overlay.Ask("¿Cuánto puedo gastar hoy y en qué?")) }) }
         }
         if (update != null) item(key = "upd") {
             Spacer(Modifier.height(10.dp))
@@ -324,5 +325,59 @@ private fun HeroRing(pct: Float, on: androidx.compose.ui.graphics.Color) {
             Text("${(pct * 100).toInt()}%", style = T.label, color = on)
             Text("usado", style = T.label.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)), color = on.copy(alpha = 0.5f))
         }
+    }
+}
+
+
+/** "Hoy puedes gastar": lo necesario primero (comida y pasajes) y lo libre aparte, dicho en una frase clara. */
+@Composable
+fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: () -> Unit, onAsk: () -> Unit) {
+    val p = P
+    val hide = LocalHide.current
+    val tone = when (v.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; com.saerling.plata.data.Verdict.SHORT -> p.expense }
+    Panel(Modifier.fillMaxWidth()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(tone))
+                Spacer(Modifier.width(8.dp))
+                Text("Hoy puedes gastar", style = T.small, color = p.muted, modifier = Modifier.weight(1f))
+                Text("${v.daysLeft} días al corte", style = T.small, color = p.faint)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                CountingMoney(if (v.verdict == com.saerling.plata.data.Verdict.SHORT) v.foodDay + v.transportDay else v.today, T.big.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)), p.ink, Modifier.weight(1f))
+                Bars(week.map { it.toFloat() }, p.faint, Modifier.size(84.dp, 30.dp), highlight = week.size - 1)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Part("🍲", "Comida", money(v.foodDay, hide), Modifier.weight(1f))
+                Part("🚌", "Pasajes", money(v.transportDay, hide), Modifier.weight(1f))
+                Part("✨", "Libre", money(v.freeDay, hide), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                when (v.verdict) {
+                    com.saerling.plata.data.Verdict.OK -> "Lo necesario está cubierto hasta el corte: ${money(v.fixed, hide)} de pagos fijos, comida, pasajes y ${money(v.buffer, hide)} para imprevistos."
+                    com.saerling.plata.data.Verdict.TIGHT -> "Vas justo: alcanza para comida, pasajes y pagos fijos, pero no para gustos hasta que entre plata."
+                    com.saerling.plata.data.Verdict.SHORT -> "No alcanza para lo básico: faltan ${money(v.shortfall, hide)}. Prioriza pagos fijos y mercado; cocina para varios días."
+                },
+                style = T.small, color = if (v.verdict == com.saerling.plata.data.Verdict.OK) p.muted else tone,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("¿Y si gasto…?", Modifier.weight(1f), primary = false, onClick = onSimulate)
+                PillButton("Cómo rendirla", Modifier.weight(1f), primary = false, onClick = onAsk)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Part(emoji: String, label: String, value: String, modifier: Modifier) {
+    val p = P
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(p.surface2).padding(horizontal = 10.dp, vertical = 9.dp)) {
+        Text("$emoji $label", style = T.label, color = p.muted, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(value, style = T.num, color = p.ink, maxLines = 1)
     }
 }

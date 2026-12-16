@@ -100,6 +100,7 @@ sealed interface Overlay {
     data class Ask(val q: String = "") : Overlay
     data object Settings : Overlay
     data object Fund : Overlay
+    data object Simulate : Overlay
 }
 
 /** Pantalla raíz. [initial] permite abrir directo un panel (desde el widget, un atajo o una notificación). */
@@ -139,6 +140,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
                 is Overlay.Add -> AddSheet(s, a, overlay, onDismiss = { onOverlay(null) })
                 is Overlay.Edit -> EditSheet(s, a, overlay.tx, onDismiss = { onOverlay(null) })
                 Overlay.Fund -> FundSheet(s, a, onDismiss = { onOverlay(null) })
+                Overlay.Simulate -> SimulateSheet(s, a, onDismiss = { onOverlay(null) })
                 else -> {}
             }
             if (overlay != null) BackHandler { onOverlay(null) }

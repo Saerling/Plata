@@ -86,6 +86,19 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                 }
             }
         }
+        item { SectionTitle("Lo necesario para el mes") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Stepper("Pasaje", Money.fmt(st.fare), { a.settings { it.copy(fare = (it.fare - 50).coerceAtLeast(0)) } }) { a.settings { it.copy(fare = it.fare + 50) } }
+                    Stepper("Viajes al día", "${st.trips}", { a.settings { it.copy(trips = (it.trips - 1).coerceAtLeast(0)) } }) { a.settings { it.copy(trips = (it.trips + 1).coerceAtMost(8)) } }
+                    Stepper("Días con transporte", "${st.transportDays}/sem", { a.settings { it.copy(transportDays = (it.transportDays - 1).coerceAtLeast(0)) } }) { a.settings { it.copy(transportDays = (it.transportDays + 1).coerceAtMost(7)) } }
+                    Stepper("Para imprevistos", "${st.bufferPct} %", { a.settings { it.copy(bufferPct = (it.bufferPct - 1).coerceAtLeast(0)) } }) { a.settings { it.copy(bufferPct = (it.bufferPct + 1).coerceAtMost(30)) } }
+                }
+            }
+            Text("El pasaje de TransMilenio y SITP en 2026 es de $3.550 según la Alcaldía. Los arriendos y servicios salen de tus pagos programados en Plan.",
+                style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
+        }
         item { SectionTitle("Privacidad") }
         item {
             Panel(Modifier.fillMaxWidth(), pad = 6.dp) {

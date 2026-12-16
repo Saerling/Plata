@@ -80,6 +80,14 @@ object Stats {
         return Emergency(bal, target, suggested, avg, if (avg > 0) bal.toFloat() / avg else 0f, if (target > 0) (bal.toFloat() / target).coerceIn(0f, 1f) else 0f)
     }
 
+    /** Plan de supervivencia del ciclo con lo que queda; [spend] simula un gasto extra antes de calcular. */
+    fun survival(s: Snapshot, spend: Long = 0, now: Long = System.currentTimeMillis()): Survival {
+        val sum = summary(s, now)
+        val st = s.settings
+        val money = (if (sum.income > 0) sum.available else sum.budget - sum.expense - sum.fundNet) - spend
+        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.prices)
+    }
+
     /** Gasto por día del ciclo (para la gráfica de barras). */
     fun daily(s: Snapshot, start: Long, end: Long): LongArray {
         val n = max(1, ((end - start) / Dates.DAY).toInt())

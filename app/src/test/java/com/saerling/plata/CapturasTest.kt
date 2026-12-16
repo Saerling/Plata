@@ -47,5 +47,7 @@ class CapturasTest {
     @Test fun fondo() = shot("12-fondo") { App(it, NoActions, overlay = Overlay.Fund) }
     @Test fun fondoOscuro() = shot("13-fondo-oscuro", dark = true) { App(it, NoActions, overlay = Overlay.Fund) }
     @Test fun actualizacion() = shot("14-actualizacion") { App(it, NoActions, update = com.saerling.plata.sys.Release(9, "0.1.9", "Fondo de emergencia y diseño nuevo", "", 0)) }
+    @Test fun simular() = shot("15-simular") { App(it, NoActions, overlay = Overlay.Simulate) }
+    @Test fun asistenteRinde() = shot("16-asistente-rinde") { App(it, NoActions, overlay = Overlay.Ask("¿Qué comidas me rinden para varios días?")) }
     @Test fun vacio() = shot("11-vacio", Snapshot(settings = Settings(onboarded = true), loaded = true)) { App(it, NoActions) }
 }

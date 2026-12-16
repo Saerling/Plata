@@ -57,6 +57,7 @@ private sealed interface PlanEdit {
     data class Rec(val r: Recurring) : PlanEdit
     data class Gol(val g: Goal) : PlanEdit
     data class Contribute(val g: Goal) : PlanEdit
+    data object Prices : PlanEdit
 }
 
 @Composable
@@ -159,6 +160,44 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
                 MoneyText(if (r.kind == Kind.INCOME) r.amount else -r.amount, T.num, if (r.kind == Kind.INCOME) p.accent else p.ink, sign = true)
             }
         }
+        item {
+            val v = remember(s.txs, s.settings, s.recurring, s.fund) { Stats.survival(s) }
+            val days = minOf(7, v.daysLeft)
+            val shop = remember(s.settings.prices, days, v.foodDay) { com.saerling.plata.data.Market.shopping(days, v.foodDay * days, s.settings.prices) }
+            SectionTitle("Mercado que rinde · $days días", "Precios") { edit = PlanEdit.Prices }
+            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        MoneyText(shop.total, T.big)
+                        Text("  cupo de comida ${money(v.foodDay * days, LocalHide.current)}", style = T.small, color = if (shop.used <= v.foodDay * days) p.accent else p.warn)
+                    }
+                    Text("Consumes unos ${money(shop.used, LocalHide.current)} en $days días; lo demás queda en la despensa.", style = T.small, color = p.muted)
+                    Spacer(Modifier.height(10.dp))
+                    shop.lines.forEach { l ->
+                        Row(Modifier.padding(vertical = 3.dp)) {
+                            Text("${l.packs} × ${l.item.name}", style = T.body, color = p.ink, modifier = Modifier.weight(1f))
+                            Text(l.item.pack, style = T.small, color = p.faint, modifier = Modifier.padding(end = 10.dp))
+                            Text(money(l.cost, LocalHide.current), style = T.num, color = p.ink)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Con esto cocinas", style = T.label, color = p.muted)
+                    (shop.menu + listOfNotNull(shop.breakfast)).forEach { rc ->
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                            Text(rc.r.emoji, style = T.h2)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(rc.r.name, style = T.bodyM, color = p.ink)
+                                Text("${rc.r.portions} porciones · ${money(rc.perPortion, LocalHide.current)} el plato · dura ${rc.r.keepsDays} día${if (rc.r.keepsDays > 1) "s" else ""}", style = T.small, color = p.muted)
+                                Text(rc.r.tip, style = T.small, color = p.faint)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Precios estimados de tienda de descuento. Corrígelos con lo que ves en tu D1 o Ara y el plan se recalcula.", style = T.small, color = p.faint)
+                }
+            }
+        }
         item { SectionTitle("Metas de ahorro", "Nueva") { edit = PlanEdit.Gol(Goal(name = "", emoji = "🎯", target = 0, saved = 0)) } }
         if (s.goals.isEmpty()) item { Text("Un viaje, un portátil, el fondo de emergencias. Ponle nombre y monto y ve sumando.", style = T.small, color = p.muted, modifier = Modifier.padding(4.dp)) }
         items(s.goals, key = { "g" + it.id }) { g ->
@@ -189,6 +228,7 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
         is PlanEdit.Cat -> AmountDialog("Tope para ${e.c.name}", "Te aviso cuando llegues al 80 %.", e.c.budget, onDismiss = { edit = null }) { v -> a.saveCategory(e.c.copy(budget = v)); edit = null }
         is PlanEdit.Rec -> RecurringDialog(s, e.r, a) { edit = null }
         is PlanEdit.Gol -> GoalDialog(e.g, a) { edit = null }
+        PlanEdit.Prices -> PricesDialog(s, a) { edit = null }
         is PlanEdit.Contribute -> AmountDialog("Abonar a ${e.g.name}", "Suma a lo ahorrado. Usa un número negativo para retirar.", 0, allowNegative = true, onDismiss = { edit = null },
             extra = { TextButton({ edit = PlanEdit.Gol(e.g) }) { Text("Editar meta") } }) { v -> a.saveGoal(e.g.copy(saved = (e.g.saved + v).coerceAtLeast(0))); edit = null }
     }
@@ -301,6 +341,41 @@ private fun GoalDialog(g: Goal, a: Actions, onClose: () -> Unit) {
         dismissButton = {
             Row {
                 if (g.id != 0L) TextButton({ a.deleteGoal(g.id); onClose() }) { Text("Borrar", color = p.expense) }
+                TextButton(onClose) { Text("Cancelar", color = p.muted) }
+            }
+        })
+}
+
+
+@Composable
+private fun PricesDialog(s: Snapshot, a: Actions, onClose: () -> Unit) {
+    val p = P
+    val list = remember(s.settings.prices) { com.saerling.plata.data.Market.priced(s.settings.prices) }
+    val edits = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Precios de tu tienda", style = T.h2, color = p.ink) },
+        text = {
+            LazyColumn(Modifier.height(420.dp)) {
+                items(list, key = { it.id }) { i ->
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(i.name, style = T.bodyM, color = p.ink)
+                            Text(i.pack, style = T.small, color = p.faint)
+                        }
+                        Box(Modifier.width(120.dp)) { Field(edits[i.id] ?: i.price.toString(), { v -> edits[i.id] = v.filter { it.isDigit() }.take(8) }, "$", number = true) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val merged = s.settings.prices.toMutableMap()
+                edits.forEach { (k, v) -> v.toLongOrNull()?.takeIf { it > 0 }?.let { merged[k] = it } }
+                a.settings { it.copy(prices = merged) }; onClose()
+            }) { Text("Guardar", color = p.accent) }
+        },
+        dismissButton = {
+            Row {
+                TextButton({ a.settings { it.copy(prices = emptyMap()) }; onClose() }) { Text("Restaurar", color = p.muted) }
                 TextButton(onClose) { Text("Cancelar", color = p.muted) }
             }
         })

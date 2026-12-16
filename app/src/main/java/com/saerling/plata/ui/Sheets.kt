@@ -316,3 +316,50 @@ fun FundSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
     if (editTarget) AmountDialog("Meta del fondo", "Lo usual es de 3 a 6 meses de gastos: ${Money.fmt(e.suggested)} a ${Money.fmt(e.avgMonth * 6)}. Deja 0 para la sugerida.", s.settings.fundTarget,
         onDismiss = { editTarget = false }) { v -> a.settings { it.copy(fundTarget = v) }; editTarget = false }
 }
+
+
+/** Simulador: antes de un gasto grande, cómo quedarían la comida, los pasajes y lo libre hasta el corte. */
+@Composable
+fun SimulateSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
+    val p = P
+    var amount by remember { mutableStateOf("") }
+    val v = amount.toLongOrNull() ?: 0
+    val before = remember(s) { com.saerling.plata.data.Stats.survival(s) }
+    val after = remember(s, v) { com.saerling.plata.data.Stats.survival(s, v) }
+    val hide = LocalHide.current
+    Sheet(onDismiss) {
+        Text("¿Y si gasto…?", style = T.h2, color = p.ink)
+        Text("Escribe el monto y te digo cómo queda el resto del mes, poniendo primero lo necesario.", style = T.small, color = p.muted)
+        Spacer(Modifier.height(14.dp))
+        Field(amount, { n -> amount = n.filter { it.isDigit() }.take(12) }, "$0", number = true, style = T.big)
+        Spacer(Modifier.height(16.dp))
+        Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row { Text("", modifier = Modifier.weight(1f)); Text("Ahora", style = T.label, color = p.faint, modifier = Modifier.width(96.dp), textAlign = TextAlign.End); Text("Después", style = T.label, color = p.faint, modifier = Modifier.width(96.dp), textAlign = TextAlign.End) }
+                Compare("Hoy puedes gastar", before.today, after.today, hide)
+                Compare("🍲 Comida al día", before.foodDay, after.foodDay, hide)
+                Compare("✨ Libre al día", before.freeDay, after.freeDay, hide)
+                Compare("Libre hasta el corte", maxOf(0L, before.free), maxOf(0L, after.free), hide)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (v > 0) {
+            val tone = when (after.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; else -> p.expense }
+            Text(com.saerling.plata.data.Asistente.canSpend(s, v, System.currentTimeMillis()), style = T.body, color = tone)
+        }
+        if (before.free > 0) {
+            Spacer(Modifier.height(10.dp))
+            Text("Lo máximo que puedes gastar sin tocar lo necesario: ${money(before.free, hide)}.", style = T.small, color = p.muted)
+        }
+    }
+}
+
+@Composable
+private fun Compare(label: String, a: Long, b: Long, hide: Boolean) {
+    val p = P
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = T.body, color = p.ink, modifier = Modifier.weight(1f))
+        Text(money(a, hide), style = T.num, color = p.muted, modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
+        Text(money(b, hide), style = T.num, color = if (b < a) p.expense else p.ink, modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
+    }
+}
