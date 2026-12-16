@@ -45,11 +45,13 @@ object Asistente {
             val want = QuickParser.parse(q.replace("?", ""), now).maxOfOrNull { it.amount }
             return if (want != null) canSpend(s, want, now) else todayText(s, now)
         }
-        if (Regex("(lujo|darme|me puedo dar|no puedo|gustos?|antojo|capricho)").containsMatchIn(l)) return treats(s, now)
-        if (Regex("(mercado|que compro|lista de compra|cuanto compro|que debo comprar)").containsMatchIn(l)) return shoppingText(s, now)
-        if (Regex("(receta|cocin|almuerzo|que como|comidas?|que hago de comer|rinda.*dias|varios dias)").containsMatchIn(l)) return mealsText(s)
-        if (Regex("(rend|estir|economiz|sobreviv|aguant|llegar a fin)").containsMatchIn(l)) return stretchText(s, now)
-        if (Regex("(alcanza|diario|diariamente|por dia|al dia|cada dia|para que me)").containsMatchIn(l)) return todayText(s, now)
+        // Preguntas sobre lo ya gastado («¿cuánto gasté en comida?») van a las sumas de abajo, no a los consejos.
+        val past = Regex("(gaste|gastado|llevo|pague|gastamos|se me fue)").containsMatchIn(l)
+        if (!past && Regex("(lujo|darme|me puedo dar|no puedo|gustos?|antojo|capricho)").containsMatchIn(l)) return treats(s, now)
+        if (!past && Regex("(mercado|que compro|lista de compra|cuanto compro|que debo comprar)").containsMatchIn(l)) return shoppingText(s, now)
+        if (!past && Regex("(receta|cocin|almuerzo|que como|comidas?|que hago de comer|rinda.*dias|varios dias)").containsMatchIn(l)) return mealsText(s)
+        if (!past && Regex("(rend|estir|economiz|sobreviv|aguant|llegar a fin)").containsMatchIn(l)) return stretchText(s, now)
+        if (!past && Regex("(alcanza|diario|diariamente|por dia|al dia|cada dia|para que me)").containsMatchIn(l)) return todayText(s, now)
         if (l.contains("mas grande") || l.contains("mayor") || l.contains("mas caro")) {
             val t = exp.maxByOrNull { it.amount } ?: return "No tienes gastos $label."
             return "Tu gasto más grande $label fue ${t.title}: ${Money.fmt(t.amount)}, el ${Dates.short(t.ts)} (${t.category})."
@@ -104,7 +106,7 @@ object Asistente {
     /** Lo de hoy, dicho claro: comida, pasajes y libre. */
     fun todayText(s: Snapshot, now: Long): String {
         val v = Stats.survival(s, now = now)
-        if (v.money <= 0 && v.needs > 0) return "No te queda plata registrada para este ciclo. Registra tu ingreso o tu presupuesto en Plan y te armo el plan del mes."
+        if (!v.known) return "No te queda plata registrada para este ciclo. Registra tu ingreso o tu presupuesto en Plan y te armo el plan del mes."
         return when (v.verdict) {
             Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida, ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. Ya aparté ${f(v.fixed)} de pagos fijos y ${f(v.buffer)} para imprevistos hasta el corte (${v.daysLeft} días)."
             Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario hasta el corte, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
@@ -115,7 +117,7 @@ object Asistente {
     fun canSpend(s: Snapshot, want: Long, now: Long): String {
         val before = Stats.survival(s, now = now)
         val after = Stats.survival(s, want, now)
-        if (before.money <= 0 && s.settings.budget <= 0) return "Aún no sé cuánta plata tienes este ciclo. Registra tu ingreso o fija tu presupuesto en Plan."
+        if (!before.known) return "Aún no sé cuánta plata tienes este ciclo. Registra tu ingreso o fija tu presupuesto en Plan."
         return when (after.verdict) {
             Verdict.OK -> "Sí puedes gastar ${f(want)}. Lo necesario sigue cubierto y te quedarían ${f(after.free)} libres, unos ${f(after.freeDay)} al día (antes ${f(before.freeDay)})."
             Verdict.TIGHT -> "Puedes, pero quedas justo: la comida (${f(after.foodDay)} al día) y los pasajes siguen cubiertos, aunque no te sobraría para gustos hasta el corte."
@@ -156,7 +158,8 @@ object Asistente {
         val days = minOf(7, v.daysLeft)
         val sh = Market.shopping(days, v.foodDay * days, s.settings.prices)
         return buildString {
-            append("Mercado para $days días por unos ${f(sh.total)}. Esa semana te comes unos ${f(sh.used)}; el resto (aceite, huevos, arroz) te queda para la siguiente.")
+            append("Mercado para $days días por unos ${f(sh.total)}. En esos días consumes unos ${f(sh.used)}.")
+            if (sh.leftoverNames.isNotEmpty()) append(" Te sobra para la semana siguiente: ${sh.leftoverNames.joinToString()}.")
             if (sh.used > v.foodDay * days) append(" Ojo: pasa tu cupo de comida de ${f(v.foodDay * days)}.")
             sh.lines.forEach { append("\n• ${it.packs} × ${it.item.name} (${it.item.pack}): ${f(it.cost)}") }
             append("\n\nCon eso cocinas: " + sh.menu.joinToString { it.r.name.lowercase() } + ".")

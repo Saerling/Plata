@@ -54,7 +54,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
     val pending = s.pending
     val access = a.notificationAccess()
     val emergency = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
-    val survival = remember(s.txs, s.settings, s.recurring, s.fund) { Stats.survival(s) }
+    val survival = remember(s) { Stats.survival(s) }
     val week = remember(s.txs) { Stats.daily(s, Dates.startOfDay(System.currentTimeMillis()) - 6 * Dates.DAY, Dates.startOfDay(System.currentTimeMillis()) + Dates.DAY) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
@@ -334,7 +334,7 @@ private fun HeroRing(pct: Float, on: androidx.compose.ui.graphics.Color) {
 fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: () -> Unit, onAsk: () -> Unit) {
     val p = P
     val hide = LocalHide.current
-    val tone = when (v.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; com.saerling.plata.data.Verdict.SHORT -> p.expense }
+    val tone = if (!v.known) p.faint else when (v.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; com.saerling.plata.data.Verdict.SHORT -> p.expense }
     Panel(Modifier.fillMaxWidth()) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -345,7 +345,7 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: 
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                CountingMoney(if (v.verdict == com.saerling.plata.data.Verdict.SHORT) v.foodDay + v.transportDay else v.today, T.big.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)), p.ink, Modifier.weight(1f))
+                CountingMoney(v.today, T.big.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)), p.ink, Modifier.weight(1f))
                 Bars(week.map { it.toFloat() }, p.faint, Modifier.size(84.dp, 30.dp), highlight = week.size - 1)
             }
             Spacer(Modifier.height(12.dp))
@@ -356,12 +356,13 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: 
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                when (v.verdict) {
+                if (!v.known) "Registra tu ingreso del mes o fija un presupuesto en Plan, y te digo cuánto puedes gastar en comida, pasajes y gustos."
+                else when (v.verdict) {
                     com.saerling.plata.data.Verdict.OK -> "Lo necesario está cubierto hasta el corte: ${money(v.fixed, hide)} de pagos fijos, comida, pasajes y ${money(v.buffer, hide)} para imprevistos."
                     com.saerling.plata.data.Verdict.TIGHT -> "Vas justo: alcanza para comida, pasajes y pagos fijos, pero no para gustos hasta que entre plata."
                     com.saerling.plata.data.Verdict.SHORT -> "No alcanza para lo básico: faltan ${money(v.shortfall, hide)}. Prioriza pagos fijos y mercado; cocina para varios días."
                 },
-                style = T.small, color = if (v.verdict == com.saerling.plata.data.Verdict.OK) p.muted else tone,
+                style = T.small, color = if (!v.known || v.verdict == com.saerling.plata.data.Verdict.OK) p.muted else tone,
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -14,11 +14,13 @@ data class Recipe(val name: String, val emoji: String, val meal: Meal, val porti
 
 data class RecipeCost(val r: Recipe, val total: Long, val perPortion: Long)
 
-data class ShopLine(val item: Item, val packs: Int, val cost: Long)
+data class ShopLine(val item: Item, val packs: Int, val cost: Long, val usedQty: Double = packs.toDouble())
 
 data class Shopping(val days: Int, val lines: List<ShopLine>, val total: Long, val menu: List<RecipeCost>, val breakfast: RecipeCost?, val used: Long) {
     /** Lo que sobra en la despensa para la semana siguiente (paquetes enteros que no se acaban). */
     val leftover: Long get() = total - used
+    /** Productos de los que sobra al menos un tercio del paquete. */
+    val leftoverNames: List<String> get() = lines.filter { it.packs - it.usedQty >= 0.33 }.map { it.item.name.lowercase() }
 }
 
 enum class Verdict { OK, TIGHT, SHORT }
@@ -33,13 +35,17 @@ data class Survival(
     val buffer: Long,         // colchón para imprevistos
     val free: Long,           // lo que sobra para gustos (puede ser negativo)
     val verdict: Verdict,
+    val spentToday: Long = 0,
+    /** false si no hay ingreso ni presupuesto registrados: no se puede opinar todavía. */
+    val known: Boolean = true,
 ) {
     val needs: Long get() = fixed + transport + food
     val foodDay: Long get() = food / max(1, daysLeft)
     val transportDay: Long get() = transport / max(1, daysLeft)
-    val freeDay: Long get() = max(0, free) / max(1, daysLeft)
-    /** Lo que puede salir hoy sin poner en riesgo lo necesario: comida + pasajes + parte libre. */
-    val today: Long get() = foodDay + transportDay + freeDay
+    /** Si vas justo, no hay plata para gustos aunque sobre algo: eso queda como colchón. */
+    val freeDay: Long get() = if (verdict == Verdict.OK) max(0, free) / max(1, daysLeft) else 0
+    /** Lo que puede salir hoy sin poner en riesgo lo necesario, menos lo que ya gastaste hoy. */
+    val today: Long get() = max(0, (if (verdict == Verdict.SHORT) max(0, money) / max(1, daysLeft) else foodDay + transportDay + freeDay) - spentToday)
     val shortfall: Long get() = if (verdict == Verdict.SHORT) max(0, needs - money) else 0
 }
 
@@ -127,7 +133,7 @@ object Market {
             val lines = need.mapNotNull { (id, q) ->
                 val it = items[id] ?: return@mapNotNull null
                 val packs = max(1, ceil(q - 0.05).toInt())
-                ShopLine(it, packs, it.price * packs)
+                ShopLine(it, packs, it.price * packs, q)
             }.sortedByDescending { it.cost }
             val usedValue = need.entries.sumOf { (id, q) -> ((items[id]?.price ?: 0) * q).toLong() }
             return Shopping(days, lines, lines.sumOf { it.cost }, used.distinctBy { it.r.name }, breakfast, usedValue)
@@ -139,7 +145,7 @@ object Market {
     }
 
     /** El plan del mes con lo que queda: primero lo necesario. */
-    fun plan(money: Long, daysLeft: Int, fixed: Long, fare: Long, trips: Int, transportDaysPerWeek: Int, bufferPct: Int, over: Map<String, Long>): Survival {
+    fun plan(money: Long, daysLeft: Int, fixed: Long, fare: Long, trips: Int, transportDaysPerWeek: Int, bufferPct: Int, over: Map<String, Long>, spentToday: Long = 0, known: Boolean = true): Survival {
         val d = max(1, daysLeft)
         val transportDays = ceil(d * transportDaysPerWeek / 7.0).toLong()
         val transport = transportDays * trips * fare
@@ -152,6 +158,6 @@ object Market {
             free < money / 20 -> Verdict.TIGHT
             else -> Verdict.OK
         }
-        return Survival(money, d, fixed, transport, food, buffer, free, verdict)
+        return Survival(money, d, fixed, transport, food, buffer, free, verdict, spentToday, known)
     }
 }

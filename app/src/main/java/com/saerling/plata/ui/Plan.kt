@@ -161,7 +161,7 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
             }
         }
         item {
-            val v = remember(s.txs, s.settings, s.recurring, s.fund) { Stats.survival(s) }
+            val v = remember(s) { Stats.survival(s) }
             val days = minOf(7, v.daysLeft)
             val shop = remember(s.settings.prices, days, v.foodDay) { com.saerling.plata.data.Market.shopping(days, v.foodDay * days, s.settings.prices) }
             SectionTitle("Mercado que rinde · $days días", "Precios") { edit = PlanEdit.Prices }

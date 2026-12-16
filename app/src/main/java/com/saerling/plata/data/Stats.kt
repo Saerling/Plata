@@ -84,8 +84,11 @@ object Stats {
     fun survival(s: Snapshot, spend: Long = 0, now: Long = System.currentTimeMillis()): Survival {
         val sum = summary(s, now)
         val st = s.settings
-        val money = (if (sum.income > 0) sum.available else sum.budget - sum.expense - sum.fundNet) - spend
-        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.prices)
+        val today0 = Dates.startOfDay(now)
+        // Lo de hoy se suma de vuelta para repartir desde el inicio del día y luego se descuenta entero del cupo de hoy.
+        val spentToday = s.txs.filter { !it.pending && it.kind == Kind.EXPENSE && it.ts >= today0 }.sumOf { it.amount }
+        val money = (if (sum.income > 0) sum.available else sum.budget - sum.expense - sum.fundNet) + spentToday - spend
+        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.prices, spentToday + spend, sum.income > 0 || sum.budget > 0)
     }
 
     /** Gasto por día del ciclo (para la gráfica de barras). */

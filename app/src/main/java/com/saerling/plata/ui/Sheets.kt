@@ -345,7 +345,9 @@ fun SimulateSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         if (v > 0) {
             val tone = when (after.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; else -> p.expense }
-            Text(com.saerling.plata.data.Asistente.canSpend(s, v, System.currentTimeMillis()), style = T.body, color = tone)
+            val verdict = remember(s, v) { com.saerling.plata.data.Asistente.canSpend(s, v, System.currentTimeMillis()) }
+            Text(if (hide) when (after.verdict) { com.saerling.plata.data.Verdict.OK -> "Sí puedes: lo necesario sigue cubierto."; com.saerling.plata.data.Verdict.TIGHT -> "Puedes, pero quedas justo hasta el corte."; else -> "Mejor no: no cubrirías lo necesario." } else verdict,
+                style = T.body, color = tone)
         }
         if (before.free > 0) {
             Spacer(Modifier.height(10.dp))
