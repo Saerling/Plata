@@ -70,7 +70,7 @@ class MainActivity : FragmentActivity() {
     private var overlay by mutableStateOf<Overlay?>(null)
     private var access by mutableStateOf(false)
     private var unlocked by mutableStateOf(false)
-    private var update by mutableStateOf<com.saerling.plata.sys.Release?>(null)
+    private var update by mutableStateOf(com.saerling.plata.sys.Updater.found)
     private var pendingTx by mutableStateOf(0L)
 
     private var onVoice: ((String) -> Unit)? = null
@@ -135,6 +135,14 @@ class MainActivity : FragmentActivity() {
         if (access && Build.VERSION.SDK_INT >= 24) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
         if (repo.settings().lock && !unlocked) authenticate() else unlocked = true
         if (repo.state.value.loaded) repo.refreshRecurring()
+        // El instalador solo se abre con Plata al frente; si la descarga terminó mientras estabas fuera, se abre al volver.
+        com.saerling.plata.sys.Updater.onReady = { uri -> runOnUiThread { runCatching { com.saerling.plata.sys.Updater.install(this, uri) }.onFailure { toast("No se pudo abrir el instalador") } } }
+        com.saerling.plata.sys.Updater.ready?.let { com.saerling.plata.sys.Updater.onReady?.invoke(it) }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.saerling.plata.sys.Updater.onReady = null
     }
 
     override fun onStop() {
@@ -224,7 +232,7 @@ class MainActivity : FragmentActivity() {
         Thread {
             val r = runCatching { com.saerling.plata.sys.Updater.latest() }
             runOnUiThread {
-                r.onSuccess { update = it; if (manual) toast(if (it == null) "Tienes la última versión" else "Hay una versión nueva: ${it.name}") }
+                r.onSuccess { update = it; com.saerling.plata.sys.Updater.found = it; if (manual) toast(if (it == null) "Tienes la última versión" else "Hay una versión nueva: ${it.name}") }
                     .onFailure { if (manual) toast("No pude consultar GitHub ahora") }
             }
         }.start()
@@ -287,8 +295,8 @@ class MainActivity : FragmentActivity() {
                 com.saerling.plata.sys.Updater.askInstallPermission(this@MainActivity)
                 return
             }
-            toast("Descargando Plata ${r.name}…")
-            com.saerling.plata.sys.Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
+            val started = com.saerling.plata.sys.Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
+            toast(if (started) "Descargando Plata ${r.name}…" else "La descarga ya está en curso")
         }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }

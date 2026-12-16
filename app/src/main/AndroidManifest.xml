@@ -64,6 +64,9 @@
             </intent-filter>
         </service>
 
+        <!-- Sin backend de telemetría de ML Kit: el internet de Plata es solo para sus actualizaciones. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fotos"

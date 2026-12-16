@@ -25,6 +25,13 @@ object Updater {
     private const val API = "https://api.github.com/repos/Saerling/Plata/releases/latest"
     private const val EVERY = 12 * 3_600_000L
 
+    /** Versión encontrada; vive en el proceso para no perderse al girar la pantalla. */
+    @Volatile var found: Release? = null
+    @Volatile private var activeId = -1L
+    /** APK listo para instalar; la actividad lo abre al estar al frente (Android bloquea abrirlo desde segundo plano). */
+    @Volatile var ready: Uri? = null
+    var onReady: ((Uri) -> Unit)? = null
+
     /** Devuelve la versión nueva, null si ya estás al día, o lanza si no se pudo consultar. */
     fun latest(): Release? {
         val c = (URL(API).openConnection() as HttpURLConnection).apply {
@@ -62,7 +69,8 @@ object Updater {
     }
 
     /** Descarga el APK y, al terminar, abre el instalador de Android (que pide confirmar). */
-    fun download(ctx: Context, r: Release, onError: (String) -> Unit) {
+    fun download(ctx: Context, r: Release, onError: (String) -> Unit): Boolean {
+        if (activeId != -1L) return false
         val app = ctx.applicationContext
         val dm = app.getSystemService(DownloadManager::class.java)
         app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles()?.forEach { if (it.name.endsWith(".apk")) it.delete() }
@@ -73,18 +81,24 @@ object Updater {
             .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, "Plata-${r.name}.apk")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         val id = dm.enqueue(req)
+        activeId = id
         val rx = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return
                 runCatching { app.unregisterReceiver(this) }
+                activeId = -1L
                 val uri = dm.getUriForDownloadedFile(id)
                 if (uri == null) { onError("La descarga falló"); return }
-                runCatching {
-                    app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.onFailure { onError("No se pudo abrir el instalador") }
+                ready = uri
+                onReady?.invoke(uri)
             }
         }
         ContextCompat.registerReceiver(app, rx, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED)
+        return true
+    }
+
+    fun install(ctx: Context, uri: Uri) {
+        ready = null
+        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 }
