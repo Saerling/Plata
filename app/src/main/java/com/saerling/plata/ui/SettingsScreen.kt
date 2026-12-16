@@ -46,7 +46,7 @@ import com.saerling.plata.data.Snapshot
 import com.saerling.plata.data.ThemeMode
 
 @Composable
-fun SettingsScreen(s: Snapshot, a: Actions, onClose: () -> Unit) {
+fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Release? = null, onClose: () -> Unit) {
     val p = P
     val st = s.settings
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -109,8 +109,18 @@ fun SettingsScreen(s: Snapshot, a: Actions, onClose: () -> Unit) {
                     Item("Borrar todo", "Movimientos, programados y metas", danger = true) { dialog = "wipe" }
                 }
             }
+        }
+        item { SectionTitle("Actualizaciones") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    if (update != null) Item("Instalar Plata ${update.name}", update.notes.ifBlank { "Se descarga y Android te pide confirmar" }) { a.installUpdate() }
+                    else Item("Buscar actualizaciones", "Tienes la versión ${BuildConfig.VERSION_NAME}") { a.checkUpdate() }
+                    Toggle("Buscar al abrir la app", "Una consulta pequeña a GitHub, como mucho cada 12 horas.", st.autoUpdate) { v -> a.settings { it.copy(autoUpdate = v) } }
+                }
+            }
             Spacer(Modifier.height(18.dp))
-            Text("Plata ${BuildConfig.VERSION_NAME} · sin cuentas, sin anuncios, sin internet. Tus datos viven solo en este teléfono.", style = T.small, color = p.faint, modifier = Modifier.padding(horizontal = 8.dp))
+            Text("Plata ${BuildConfig.VERSION_NAME} · sin cuentas ni anuncios. Usa internet solo para buscar versiones nuevas; tus datos viven solo en este teléfono.", style = T.small, color = p.faint, modifier = Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(40.dp))
         }
     }

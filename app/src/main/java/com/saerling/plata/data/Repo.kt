@@ -32,6 +32,8 @@ data class Settings(
     val fundTarget: Long = 0,
     /** Porcentaje de cada ingreso que se aparta solo al fondo. */
     val fundPct: Int = 0,
+    /** Buscar versiones nuevas de Plata al abrir (como mucho cada 12 h). */
+    val autoUpdate: Boolean = true,
 )
 
 data class Snapshot(
@@ -86,7 +88,7 @@ class Repo(private val ctx: Context) {
         prefs.getBoolean("autoConfirm", false), prefs.getBoolean("notify", true), prefs.getBoolean("hide", false),
         prefs.getBoolean("lock", false), ThemeMode.entries[prefs.getInt("theme", 0)], prefs.getBoolean("anyApp", false),
         prefs.getLong("antLimit", 20_000), prefs.getBoolean("onboarded", false),
-        prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0),
+        prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0), prefs.getBoolean("autoUpdate", true),
     )
 
     fun settings(): Settings = _state.value.settings
@@ -97,7 +99,7 @@ class Repo(private val ctx: Context) {
             .putBoolean("autoConfirm", s.autoConfirm).putBoolean("notify", s.notifyDetections).putBoolean("hide", s.hideAmounts)
             .putBoolean("lock", s.lock).putInt("theme", s.theme.ordinal).putBoolean("anyApp", s.anyApp)
             .putLong("antLimit", s.antLimit).putBoolean("onboarded", s.onboarded)
-            .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).apply()
+            .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).putBoolean("autoUpdate", s.autoUpdate).apply()
         _state.value = _state.value.copy(settings = s)
         Widgets.refresh(ctx)
     }

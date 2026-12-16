@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SouthWest
@@ -46,7 +47,7 @@ import com.saerling.plata.data.Stats
 import com.saerling.plata.data.Tx
 
 @Composable
-fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, onTab: (Tab) -> Unit) {
+fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.saerling.plata.sys.Release? = null, onTab: (Tab) -> Unit) {
     val p = P
     val sum = remember(s.txs, s.settings, s.recurring, s.cats) { Stats.summary(s) }
     val recent = remember(s.txs) { s.txs.filter { !it.pending }.take(40).groupBy { Dates.startOfDay(it.ts) }.toList() }
@@ -77,6 +78,23 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, onTab: (Tab) ->
             Box(Modifier.appear(0)) { Hero(s, sum, emergency) { onOverlay(Overlay.Fund) } }
             Spacer(Modifier.height(10.dp))
             Box(Modifier.appear(1)) { SafeCard(sum.safeToday, sum.left, sum.daysLeft, sum.budget, sum.usedPct, week) { onTab(Tab.PLAN) } }
+        }
+        if (update != null) item(key = "upd") {
+            Spacer(Modifier.height(10.dp))
+            Panel(Modifier.fillMaxWidth().appear(2), pad = 14.dp, onClick = { a.installUpdate() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(p.accentSoft), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.SystemUpdate, null, tint = p.accent)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Plata ${update.name} disponible", style = T.bodyM, color = p.ink)
+                        Text(update.notes.ifBlank { "Toca para descargarla e instalarla" }, style = T.small, color = p.muted, maxLines = 2)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Actualizar", style = T.small, color = p.accent)
+                }
+            }
         }
         if (!access) item(key = "access") {
             Spacer(Modifier.height(10.dp))

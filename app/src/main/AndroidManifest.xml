@@ -2,11 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Sin INTERNET: Plata no puede enviar tus datos a ningún lado. -->
+    <!-- Internet solo para buscar y bajar versiones nuevas de Plata en GitHub; tus datos nunca salen del teléfono. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- ML Kit añade estos permisos para su telemetría; se quitan: el OCR corre en Google Play services. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- ML Kit añade este permiso para su telemetría; se quita. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <queries>

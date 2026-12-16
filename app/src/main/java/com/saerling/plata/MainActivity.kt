@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     private var overlay by mutableStateOf<Overlay?>(null)
     private var access by mutableStateOf(false)
     private var unlocked by mutableStateOf(false)
+    private var update by mutableStateOf<com.saerling.plata.sys.Release?>(null)
     private var pendingTx by mutableStateOf(0L)
 
     private var onVoice: ((String) -> Unit)? = null
@@ -98,6 +99,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         repo.load()
         handle(intent)
+        if (repo.settings().autoUpdate && com.saerling.plata.sys.Updater.due(this)) checkUpdate(manual = false)
         setContent {
             val s by repo.state.collectAsStateWithLifecycle()
             PlataTheme(s.settings.theme) {
@@ -116,7 +118,7 @@ class MainActivity : FragmentActivity() {
                     LaunchedEffect(pendingTx, s.loaded) {
                         if (pendingTx != 0L && s.loaded) { s.txs.firstOrNull { it.id == pendingTx }?.let { overlay = Overlay.Edit(it) }; pendingTx = 0L }
                     }
-                    App(s, actions, overlay = overlay, onOverlay = { overlay = it })
+                    App(s, actions, overlay = overlay, update = update, onOverlay = { overlay = it })
                 }
             }
         }
@@ -218,6 +220,16 @@ class MainActivity : FragmentActivity() {
         }.start()
     }
 
+    private fun checkUpdate(manual: Boolean) {
+        Thread {
+            val r = runCatching { com.saerling.plata.sys.Updater.latest() }
+            runOnUiThread {
+                r.onSuccess { update = it; if (manual) toast(if (it == null) "Tienes la última versión" else "Hay una versión nueva: ${it.name}") }
+                    .onFailure { if (manual) toast("No pude consultar GitHub ahora") }
+            }
+        }.start()
+    }
+
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
 
     private val actions = object : Actions {
@@ -267,6 +279,17 @@ class MainActivity : FragmentActivity() {
         override fun requestPostNotifications() { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
         override fun addFund(amount: Long, note: String) { repo.addFund(amount, note); toast(if (amount > 0) "Apartado al fondo" else "Retirado del fondo") }
         override fun deleteFund(id: Long) { repo.deleteFund(id) }
+        override fun checkUpdate() { this@MainActivity.checkUpdate(manual = true) }
+        override fun installUpdate() {
+            val r = update ?: return
+            if (!com.saerling.plata.sys.Updater.canInstall(this@MainActivity)) {
+                toast("Permite que Plata instale su actualización y vuelve a tocar Actualizar")
+                com.saerling.plata.sys.Updater.askInstallPermission(this@MainActivity)
+                return
+            }
+            toast("Descargando Plata ${r.name}…")
+            com.saerling.plata.sys.Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
+        }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }
     }

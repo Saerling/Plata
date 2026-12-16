@@ -82,6 +82,8 @@ interface Actions {
     fun requestPostNotifications() {}
     fun wipe() {}
     fun addFund(amount: Long, note: String) {}
+    fun checkUpdate() {}
+    fun installUpdate() {}
     fun deleteFund(id: Long) {}
     fun toast(msg: String) {}
 }
@@ -102,7 +104,7 @@ sealed interface Overlay {
 
 /** Pantalla raíz. [initial] permite abrir directo un panel (desde el widget, un atajo o una notificación). */
 @Composable
-fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? = null, onOverlay: (Overlay?) -> Unit = {}) {
+fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? = null, update: com.saerling.plata.sys.Release? = null, onOverlay: (Overlay?) -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     val p = P
     CompositionLocalProvider(LocalHide provides s.settings.hideAmounts) {
@@ -115,7 +117,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
                 (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { (if (targetState.ordinal > initialState.ordinal) 1 else -1) * it / 12 }) togetherWith fadeOut(tween(120))
             }, label = "tab") { t ->
                 when (t) {
-                    Tab.HOME -> Home(s, a, onOverlay) { tab = it }
+                    Tab.HOME -> Home(s, a, onOverlay, update) { tab = it }
                     Tab.PLAN -> Plan(s, a) { onOverlay(Overlay.Fund) }
                     Tab.STATS -> StatsScreen(s)
                     Tab.SEARCH -> Search(s) { onOverlay(Overlay.Edit(it)) }
@@ -128,7 +130,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
                 Box(Modifier.fillMaxSize().background(p.bg)) {
                     when (overlay) {
                         is Overlay.Ask -> Assistant(s, a, overlay.q, onClose = { onOverlay(null) }, onSmart = { onOverlay(Overlay.Add()) })
-                        Overlay.Settings -> SettingsScreen(s, a) { onOverlay(null) }
+                        Overlay.Settings -> SettingsScreen(s, a, update) { onOverlay(null) }
                         else -> {}
                     }
                 }
