@@ -124,8 +124,9 @@ object Asistente {
         val parts = listOfNotNull(
             "${f(fijos)} de pagos fijos".takeIf { fijos > 0 },
             "${f(v.reserved)} para lo que me dijiste que vas a gastar".takeIf { v.reserved > 0 },
-            "${f(v.buffer)} para imprevistos",
+            "${f(v.buffer)} para imprevistos".takeIf { v.buffer > 0 },
         )
+        if (parts.isEmpty()) return "No hay pagos fijos ni colchón que apartar"
         return "Ya aparté " + (if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " y " + parts.last())
     }
 
@@ -166,7 +167,7 @@ object Asistente {
         if (removed.isNotEmpty()) { if (out.isNotEmpty()) out.append("\n\n"); out.append(if (r.clear) "Borré todo lo que me habías dicho (${removed.size})." else "Quité: " + removed.joinToString("; ") { Market.describe(it, now) } + ".") }
         else if ((r.clear || r.remove != null) && r.adds.isEmpty()) out.append("No tenía nada de eso en cuenta.")
         r.notes.forEach { if (out.isNotEmpty()) out.append("\n\n"); out.append(it) }
-        if (list.map { it.copy(anchor = 0) } != s.settings.adjusts.map { it.copy(anchor = 0) } && after.known) {
+        if (after.known && (after.today != before.today || after.free != before.free || after.verdict != before.verdict)) {
             out.append("\n\n")
             out.append(when (after.verdict) {
                 Verdict.SHORT -> "Con esto te faltan unos ${f(after.shortfall)} para lo necesario ${until(after)}."

@@ -231,7 +231,7 @@ object Market {
      */
     fun live(adjusts: List<Adjust>, now: Long): List<Adjust> {
         val t0 = Dates.startOfDay(now)
-        val payAhead = adjusts.any { it.kind == AdjKind.PAYDAY && it.from > t0 }
+        val payAhead = adjusts.any { it.kind == AdjKind.PAYDAY && it.from > t0 && it.from <= t0 + 62 * Dates.DAY }
         fun open(a: Adjust) = payAhead || a.anchor > t0
         return adjusts.filter {
             when (it.kind) {
@@ -388,8 +388,10 @@ data class Adjust(
     companion object {
         fun decode(line: String): Adjust? {
             val p = line.split('|')
-            if (p.size < 7) return null
+            if (p.size < 6) return null
             val k = AdjKind.entries.firstOrNull { it.name == p[0] } ?: return null
+            // Formato viejo (6 campos, sin anchor): se conserva; lo que no tiene fecha dura mientras haya una fecha de pago por delante.
+            if (p.size == 6) return Adjust(k, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: 0, p[4].toIntOrNull() ?: 0, p[5], 0)
             return Adjust(k, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: 0, p[4].toIntOrNull() ?: 0,
                 p.drop(6).joinToString(" "), p[5].toLongOrNull() ?: 0)
         }
