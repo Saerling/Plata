@@ -107,10 +107,20 @@ object Asistente {
     fun todayText(s: Snapshot, now: Long): String {
         val v = Stats.survival(s, now = now)
         if (!v.known) return "No te queda plata registrada para este ciclo. Registra tu ingreso o tu presupuesto en Plan y te armo el plan del mes."
-        return when (v.verdict) {
-            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida, ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. Ya aparté ${f(v.fixed)} de pagos fijos y ${f(v.buffer)} para imprevistos hasta el corte (${v.daysLeft} días)."
+        return realFoodNote(s, now).let { note -> when (v.verdict) {
+            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. Ya aparté ${f(v.fixed)} de pagos fijos y ${f(v.buffer)} para imprevistos hasta el corte (${v.daysLeft} días)."
             Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario hasta el corte, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
-            Verdict.SHORT -> "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos hasta el corte. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
+            Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos hasta el corte. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
+        } + note }
+    }
+
+    fun realFoodNote(s: Snapshot, now: Long): String {
+        val real = Stats.realFoodDay(s, now) ?: return ""
+        val plan = Stats.survival(s, now = now).foodDay
+        return when {
+            real > plan * 12 / 10 -> " Ojo: en el último mes de verdad gastaste unos ${f(real)} al día en comida, más que el plan."
+            real < plan * 8 / 10 -> " En el último mes gastaste unos ${f(real)} al día en comida, menos que el plan: vas bien."
+            else -> ""
         }
     }
 
@@ -149,18 +159,20 @@ object Asistente {
             append("Comidas que rinden para varios días, de la más barata a la más cara:")
             mains.forEach { append("\n\n${it.r.emoji} ${it.r.name}: ${it.r.portions} porciones por ${f(it.total)}, unos ${f(it.perPortion)} el plato. Dura ${it.r.keepsDays} días. ${it.r.tip}") }
             if (b != null) append("\n\nDesayuno: ${b.r.name}, ${f(b.perPortion)}.")
-            append("\n\nPrecios estimados de tienda de descuento; corrígelos en Plan › Mercado que rinde.")
+            append("\n\nCon precios del D1 del ${Market.PRICES_DATE}, más sazón y gas. Corrígelos en Plan › Mercado que rinde.")
         }
     }
 
     fun shoppingText(s: Snapshot, now: Long): String {
         val v = Stats.survival(s, now = now)
         val days = minOf(7, v.daysLeft)
-        val sh = Market.shopping(days, v.foodDay * days, s.settings.prices)
+        val fp = s.settings.food
+        if (fp.mainsAtHome == 0 && fp.breakfastOut) return "Según tu perfil comes todo afuera, así que no hay mercado que armar. Si cocinas alguna comida, cámbialo en Ajustes › Cómo comes."
+        val sh = Market.shopping(days, Market.homeDay(fp) * days, fp.prices, fp.mainsAtHome, !fp.breakfastOut)
         return buildString {
             append("Mercado para $days días por unos ${f(sh.total)}. En esos días consumes unos ${f(sh.used)}.")
             if (sh.leftoverNames.isNotEmpty()) append(" Te sobra para la semana siguiente: ${sh.leftoverNames.joinToString()}.")
-            if (sh.used > v.foodDay * days) append(" Ojo: pasa tu cupo de comida de ${f(v.foodDay * days)}.")
+
             sh.lines.forEach { append("\n• ${it.packs} × ${it.item.name} (${it.item.pack}): ${f(it.cost)}") }
             append("\n\nCon eso cocinas: " + sh.menu.joinToString { it.r.name.lowercase() } + ".")
         }
@@ -173,11 +185,20 @@ object Asistente {
             append(todayText(s, now))
             append("\n\nPara que te rinda:")
             append("\n• Cocina una olla para 3 o 4 días: ${cheap.joinToString { "${it.r.name.lowercase()} (${f(it.perPortion)} el plato)" }}.")
-            append("\n• Lleva almuerzo: comer afuera cuesta unos ${f(16_000)} contra ${f(cheap.firstOrNull()?.perPortion ?: 0)} en casa.")
+            append("\n• Lleva almuerzo: el corrientazo en Bogotá va de ${f(14_000)} a ${f(18_000)} (Acodres, 2026) y uno de casa te sale en unos ${f(Market.homeMain(s.settings.prices))}.")
             append("\n• Compra granos, arroz y huevos por paquete grande en el D1 o Ara; la fruta y verdura, en plaza.")
             if (s.settings.trips > 0) append("\n• Agrupa vueltas para usar el transbordo gratis de 125 minutos.")
             if (v.verdict != Verdict.OK) append("\n• Pausa suscripciones y domicilios hasta el próximo ingreso.")
         }
+    }
+
+    /** "almuerzo afuera $14.000, desayuno y comida en casa". */
+    fun foodLine(s: Snapshot): String {
+        val p = s.settings.food
+        val out = listOfNotNull(if (p.breakfastOut) "desayuno ${f(p.breakfastPrice)}" else null, if (p.lunchOut) "almuerzo ${f(p.lunchPrice)}" else null, if (p.dinnerOut) "comida ${f(p.dinnerPrice)}" else null)
+        val home = listOfNotNull(if (!p.breakfastOut) "desayuno" else null, if (!p.lunchOut) "almuerzo" else null, if (!p.dinnerOut) "comida" else null)
+        return listOfNotNull(if (out.isNotEmpty()) out.joinToString(", ") + " afuera" else null, if (home.isNotEmpty()) home.joinToString(" y ") + " en casa" else null,
+            if (p.snack > 0) "onces ${f(p.snack)}" else null).joinToString("; ")
     }
 
     private fun max0(v: Long) = if (v < 0) 0 else v

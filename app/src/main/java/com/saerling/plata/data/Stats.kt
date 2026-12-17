@@ -88,7 +88,18 @@ object Stats {
         // Lo de hoy se suma de vuelta para repartir desde el inicio del día y luego se descuenta entero del cupo de hoy.
         val spentToday = s.txs.filter { !it.pending && it.kind == Kind.EXPENSE && it.ts >= today0 }.sumOf { it.amount }
         val money = (if (sum.income > 0) sum.available else sum.budget - sum.expense - sum.fundNet) + spentToday - spend
-        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.prices, spentToday + spend, sum.income > 0 || sum.budget > 0)
+        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.food, spentToday + spend, sum.income > 0 || sum.budget > 0)
+    }
+
+    /** Lo que de verdad gastas al día en comida (restaurantes, mercado, gasto hormiga), con 14+ días de datos; null si aún no hay. */
+    fun realFoodDay(s: Snapshot, now: Long = System.currentTimeMillis()): Long? {
+        val from = now - 30 * Dates.DAY
+        val food = setOf("Restaurantes", "Mercado", "Gasto hormiga")
+        val l = s.txs.filter { !it.pending && it.kind == Kind.EXPENSE && it.ts >= from && it.category in food }
+        val first = s.txs.filter { !it.pending && it.ts >= from }.minOfOrNull { it.ts } ?: return null
+        val days = ((now - first) / Dates.DAY).toInt()
+        if (days < 14 || l.isEmpty()) return null
+        return l.sumOf { it.amount } / days
     }
 
     /** Gasto por día del ciclo (para la gráfica de barras). */

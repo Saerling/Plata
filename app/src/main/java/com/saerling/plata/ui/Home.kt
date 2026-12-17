@@ -55,6 +55,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
     val access = a.notificationAccess()
     val emergency = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
     val survival = remember(s) { Stats.survival(s) }
+    val realFood = remember(s) { Stats.realFoodDay(s) }
     val week = remember(s.txs) { Stats.daily(s, Dates.startOfDay(System.currentTimeMillis()) - 6 * Dates.DAY, Dates.startOfDay(System.currentTimeMillis()) + Dates.DAY) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
@@ -78,7 +79,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
         item(key = "hero") {
             Box(Modifier.appear(0)) { Hero(s, sum, emergency) { onOverlay(Overlay.Fund) } }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.appear(1)) { TodayCard(survival, week, onSimulate = { onOverlay(Overlay.Simulate) }, onAsk = { onOverlay(Overlay.Ask("¿Cuánto puedo gastar hoy y en qué?")) }) }
+            Box(Modifier.appear(1)) { TodayCard(survival, week, realFood, onSimulate = { onOverlay(Overlay.Simulate) }, onAsk = { onOverlay(Overlay.Ask("¿Cuánto puedo gastar hoy y en qué?")) }) }
         }
         if (update != null) item(key = "upd") {
             Spacer(Modifier.height(10.dp))
@@ -331,7 +332,7 @@ private fun HeroRing(pct: Float, on: androidx.compose.ui.graphics.Color) {
 
 /** "Hoy puedes gastar": lo necesario primero (comida y pasajes) y lo libre aparte, dicho en una frase clara. */
 @Composable
-fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: () -> Unit, onAsk: () -> Unit) {
+fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, realFood: Long?, onSimulate: () -> Unit, onAsk: () -> Unit) {
     val p = P
     val hide = LocalHide.current
     val tone = if (!v.known) p.faint else when (v.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; com.saerling.plata.data.Verdict.SHORT -> p.expense }
@@ -353,6 +354,10 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, onSimulate: 
                 Part("🍲", "Comida", money(v.foodDay, hide), Modifier.weight(1f))
                 Part("🚌", "Pasajes", money(v.transportDay, hide), Modifier.weight(1f))
                 Part("✨", "Libre", money(v.freeDay, hide), Modifier.weight(1f))
+            }
+            if (realFood != null) {
+                Spacer(Modifier.height(6.dp))
+                Text("En el último mes gastaste ${money(realFood, hide)} al día en comida" + if (realFood > v.foodDay) ", más que el plan." else ".", style = T.small, color = if (realFood > v.foodDay * 12 / 10) p.warn else p.faint)
             }
             Spacer(Modifier.height(12.dp))
             Text(

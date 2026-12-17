@@ -86,6 +86,22 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                 }
             }
         }
+        item { SectionTitle("Cómo comes") }
+        item {
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Toggle("Desayuno afuera", if (st.breakfastOut) "Lo compras" else "Lo haces en casa, unos ${Money.fmt(com.saerling.plata.data.Market.homeBreakfast(st.prices))}", st.breakfastOut) { v -> a.settings { it.copy(breakfastOut = v) } }
+                    if (st.breakfastOut) Stepper("Precio del desayuno", Money.fmt(st.breakfastPrice), { a.settings { it.copy(breakfastPrice = (it.breakfastPrice - 500).coerceAtLeast(0)) } }) { a.settings { it.copy(breakfastPrice = it.breakfastPrice + 500) } }
+                    Toggle("Almuerzo afuera", if (st.lunchOut) "Corrientazo" else "Lo llevas de casa, unos ${Money.fmt(com.saerling.plata.data.Market.homeMain(st.prices))}", st.lunchOut) { v -> a.settings { it.copy(lunchOut = v) } }
+                    if (st.lunchOut) Stepper("Precio del almuerzo", Money.fmt(st.lunchPrice), { a.settings { it.copy(lunchPrice = (it.lunchPrice - 500).coerceAtLeast(0)) } }) { a.settings { it.copy(lunchPrice = it.lunchPrice + 500) } }
+                    Toggle("Comida afuera", if (st.dinnerOut) "La compras" else "La haces en casa", st.dinnerOut) { v -> a.settings { it.copy(dinnerOut = v) } }
+                    if (st.dinnerOut) Stepper("Precio de la comida", Money.fmt(st.dinnerPrice), { a.settings { it.copy(dinnerPrice = (it.dinnerPrice - 500).coerceAtLeast(0)) } }) { a.settings { it.copy(dinnerPrice = it.dinnerPrice + 500) } }
+                    Stepper("Onces o mecato al día", Money.fmt(st.snack), { a.settings { it.copy(snack = (it.snack - 500).coerceAtLeast(0)) } }) { a.settings { it.copy(snack = it.snack + 500) } }
+                }
+            }
+            Text("Comida al día con este perfil: ${Money.fmt(com.saerling.plata.data.Market.foodDay(st.food))}. El corrientazo en Bogotá va de \$14.000 a \$18.000 en 2026, según Acodres.",
+                style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
+        }
         item { SectionTitle("Lo necesario para el mes") }
         item {
             Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
@@ -97,6 +113,30 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                 }
             }
             Text("El pasaje de TransMilenio y SITP en 2026 es de $3.550 según la Alcaldía. Los arriendos y servicios salen de tus pagos programados en Plan.",
+                style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
+        }
+        item { SectionTitle("Asistente con IA") }
+        item {
+            var key by remember { mutableStateOf(st.aiKey) }
+            var model by remember { mutableStateOf(st.aiModel) }
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Toggle("Usar Gemini con mi clave", "Responde preguntas libres con tus números. Sin clave, Plata responde con sus cálculos, sin internet.", st.aiEnabled) { v ->
+                        a.settings { it.copy(aiEnabled = v, aiKey = key.trim(), aiModel = model.trim().ifBlank { "gemini-3.6-flash" }) }
+                    }
+                    if (st.aiEnabled) Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Field(key, { key = it.trim() }, "Clave de la API de Gemini")
+                        Spacer(Modifier.height(8.dp))
+                        Field(model, { model = it.trim() }, "Modelo (gemini-3.6-flash)")
+                        Spacer(Modifier.height(8.dp))
+                        PillButton("Guardar y probar", Modifier.fillMaxWidth(), primary = false) {
+                            a.settings { it.copy(aiKey = key.trim(), aiModel = model.trim().ifBlank { "gemini-3.6-flash" }) }
+                            a.testAi(key.trim(), model.trim().ifBlank { "gemini-3.6-flash" })
+                        }
+                    }
+                }
+            }
+            Text("Si lo activas, cada pregunta envía a Google un resumen: totales del ciclo, el plan del mes, cómo comes, precios y tus últimos 40 movimientos (fecha, comercio, categoría y monto). Nunca el texto de los avisos del banco ni números de cuenta.",
                 style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
         }
         item { SectionTitle("Privacidad") }

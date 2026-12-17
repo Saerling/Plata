@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,11 +51,24 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, onClose: () -> Unit, onS
     val chat = remember { mutableStateListOf<Pair<Boolean, String>>() }
     var input by remember { mutableStateOf("") }
     val list = rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ai = s.settings.aiEnabled && s.settings.aiKey.isNotBlank()
+    var thinking by remember { mutableStateOf(false) }
     fun ask(q: String) {
-        if (q.isBlank()) return
+        if (q.isBlank() || thinking) return
+        val history = chat.toList()
         chat += true to q.trim()
-        chat += false to Asistente.answer(q, s)
         input = ""
+        if (!ai) { chat += false to Asistente.answer(q, s); return }
+        thinking = true
+        chat += false to "Pensando…"
+        scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.saerling.plata.data.Ia.ask(s.settings.aiKey, s.settings.aiModel, s, history, q) }
+            }
+            chat[chat.lastIndex] = false to r.getOrElse { Asistente.answer(q, s) + "\n\n(No pude hablar con Gemini; te respondí con los cálculos de Plata.)" }
+            thinking = false
+        }
     }
     LaunchedEffect(initial) { if (initial.isNotBlank()) ask(initial) }
     LaunchedEffect(chat.size) { if (chat.isNotEmpty()) list.animateScrollToItem(chat.size + 1) }
@@ -71,7 +85,7 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, onClose: () -> Unit, onS
                     Spacer(Modifier.height(18.dp))
                     Text("Hola, soy Plata.", style = T.title, color = p.ink)
                     Spacer(Modifier.height(6.dp))
-                    Text("Pregúntame lo que quieras sobre tu dinero: cuánto gastaste y en qué, si te alcanza para algo o cómo ahorrar más. Respondo con tus propios números, sin internet.", style = T.body, color = p.muted)
+                    Text("Pregúntame lo que quieras sobre tu dinero: cuánto gastaste y en qué, si te alcanza para algo o cómo ahorrar más. Respondo con tus propios números" + (if (ai) ", con ayuda de Gemini." else ", sin internet.") + "", style = T.body, color = p.muted)
                     Spacer(Modifier.height(16.dp))
                     if (chat.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Asistente.sugerencias.forEach { q ->

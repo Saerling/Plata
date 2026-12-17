@@ -287,6 +287,16 @@ class MainActivity : FragmentActivity() {
         override fun requestPostNotifications() { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
         override fun addFund(amount: Long, note: String) { repo.addFund(amount, note); toast(if (amount > 0) "Apartado al fondo" else "Retirado del fondo") }
         override fun deleteFund(id: Long) { repo.deleteFund(id) }
+        override fun testAi(key: String, model: String) {
+            if (key.isBlank()) { toast("Escribe la clave"); return }
+            Thread {
+                val r = com.saerling.plata.data.Ia.test(key, model)
+                runOnUiThread {
+                    r.onSuccess { m -> if (m != model) repo.update { it.copy(aiModel = m) }; toast("Gemini responde con $m") }
+                        .onFailure { toast("No funcionó: revisa la clave o el modelo") }
+                }
+            }.start()
+        }
         override fun checkUpdate() { this@MainActivity.checkUpdate(manual = true) }
         override fun installUpdate() {
             val r = update ?: return

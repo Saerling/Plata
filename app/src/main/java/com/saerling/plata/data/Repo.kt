@@ -42,7 +42,14 @@ data class Settings(
     val bufferPct: Int = 8,
     /** Precios del mercado corregidos por el usuario: id del producto → precio. */
     val prices: Map<String, Long> = emptyMap(),
-)
+    /** Cómo come: qué compra afuera y a qué precio. */
+    val breakfastOut: Boolean = false, val lunchOut: Boolean = true, val dinnerOut: Boolean = false,
+    val breakfastPrice: Long = 8_000, val lunchPrice: Long = 14_000, val dinnerPrice: Long = 14_000, val snack: Long = 3_000,
+    /** Asistente con Gemini usando la clave del propio usuario (apagado por defecto). */
+    val aiEnabled: Boolean = false, val aiKey: String = "", val aiModel: String = "gemini-3.6-flash",
+) {
+    val food: FoodProfile get() = FoodProfile(breakfastOut, lunchOut, dinnerOut, breakfastPrice, lunchPrice, dinnerPrice, snack, prices)
+}
 
 data class Snapshot(
     val txs: List<Tx> = emptyList(),
@@ -99,6 +106,9 @@ class Repo(private val ctx: Context) {
         prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0), prefs.getBoolean("autoUpdate", true),
         prefs.getLong("fare", 3_550), prefs.getInt("trips", 2), prefs.getInt("transportDays", 5), prefs.getInt("bufferPct", 8),
         (prefs.getString("prices", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (k, v) -> v.toLongOrNull()?.let { k to it } } }.toMap(),
+        prefs.getBoolean("bOut", false), prefs.getBoolean("lOut", true), prefs.getBoolean("dOut", false),
+        prefs.getLong("bPrice", 8_000), prefs.getLong("lPrice", 14_000), prefs.getLong("dPrice", 14_000), prefs.getLong("snack", 3_000),
+        prefs.getBoolean("aiOn", false), prefs.getString("aiKey", "") ?: "", prefs.getString("aiModel", "gemini-3.6-flash") ?: "gemini-3.6-flash",
     )
 
     fun settings(): Settings = _state.value.settings
@@ -111,7 +121,10 @@ class Repo(private val ctx: Context) {
             .putLong("antLimit", s.antLimit).putBoolean("onboarded", s.onboarded)
             .putLong("fundTarget", s.fundTarget).putInt("fundPct", s.fundPct).putBoolean("autoUpdate", s.autoUpdate)
             .putLong("fare", s.fare).putInt("trips", s.trips).putInt("transportDays", s.transportDays).putInt("bufferPct", s.bufferPct)
-            .putString("prices", s.prices.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+            .putString("prices", s.prices.entries.joinToString(";") { "${it.key}=${it.value}" })
+            .putBoolean("bOut", s.breakfastOut).putBoolean("lOut", s.lunchOut).putBoolean("dOut", s.dinnerOut)
+            .putLong("bPrice", s.breakfastPrice).putLong("lPrice", s.lunchPrice).putLong("dPrice", s.dinnerPrice).putLong("snack", s.snack)
+            .putBoolean("aiOn", s.aiEnabled).putString("aiKey", s.aiKey).putString("aiModel", s.aiModel).apply()
         _state.value = _state.value.copy(settings = s)
         Widgets.refresh(ctx)
     }

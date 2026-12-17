@@ -163,13 +163,15 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
         item {
             val v = remember(s) { Stats.survival(s) }
             val days = minOf(7, v.daysLeft)
-            val shop = remember(s.settings.prices, days, v.foodDay) { com.saerling.plata.data.Market.shopping(days, v.foodDay * days, s.settings.prices) }
+            val f = s.settings.food
+            val homeBudget = com.saerling.plata.data.Market.homeDay(f) * days
+            val shop = remember(f, days) { com.saerling.plata.data.Market.shopping(days, homeBudget, f.prices, f.mainsAtHome, !f.breakfastOut) }
             SectionTitle("Mercado que rinde · $days días", "Precios") { edit = PlanEdit.Prices }
             Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
                         MoneyText(shop.total, T.big)
-                        Text("  cupo de comida ${money(v.foodDay * days, LocalHide.current)}", style = T.small, color = if (shop.used <= v.foodDay * days) p.accent else p.warn)
+                        Text("  para lo que cocinas en casa", style = T.small, color = p.muted)
                     }
                     Text("Consumes unos ${money(shop.used, LocalHide.current)} en $days días; lo demás queda en la despensa.", style = T.small, color = p.muted)
                     Spacer(Modifier.height(10.dp))
@@ -194,7 +196,8 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Precios estimados de tienda de descuento. Corrígelos con lo que ves en tu D1 o Ara y el plan se recalcula.", style = T.small, color = p.faint)
+                    val est = com.saerling.plata.data.Market.items.count { !it.verified }
+                    Text("Precios del D1 leídos en d1.com.co el ${com.saerling.plata.data.Market.PRICES_DATE}; $est son estimados (los que no se veían en la página). Corrígelos con tu recibo y el plan se recalcula.", style = T.small, color = p.faint)
                 }
             }
         }
@@ -359,7 +362,7 @@ private fun PricesDialog(s: Snapshot, a: Actions, onClose: () -> Unit) {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(i.name, style = T.bodyM, color = p.ink)
-                            Text(i.pack, style = T.small, color = p.faint)
+                            Text(i.pack + if (i.verified) " · D1" else " · estimado", style = T.small, color = p.faint)
                         }
                         Box(Modifier.width(120.dp)) { Field(edits[i.id] ?: i.price.toString(), { v -> edits[i.id] = v.filter { it.isDigit() }.take(8) }, "$", number = true) }
                     }

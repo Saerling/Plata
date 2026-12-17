@@ -83,6 +83,7 @@ interface Actions {
     fun wipe() {}
     fun addFund(amount: Long, note: String) {}
     fun checkUpdate() {}
+    fun testAi(key: String, model: String) {}
     fun installUpdate() {}
     fun deleteFund(id: Long) {}
     fun toast(msg: String) {}
