@@ -119,7 +119,7 @@ object Market {
 
     /** Gustos típicos con precio aproximado, para decir qué te puedes dar y qué no. */
     val treats = listOf(
-        "Un tinto en la calle" to 3_000L, "Una cerveza" to 5_000L, "Un almuerzo corriente afuera" to 16_000L,
+        "Un tinto en la calle" to 3_000L, "Una cerveza" to 5_000L, "Un almuerzo corriente afuera" to 14_000L,
         "Una entrada a cine" to 18_000L, "Un domicilio de comida rápida" to 30_000L, "Una salida a comer" to 50_000L,
     )
 

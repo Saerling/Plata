@@ -117,8 +117,8 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
         }
         item { SectionTitle("Asistente con IA") }
         item {
-            var key by remember { mutableStateOf(st.aiKey) }
-            var model by remember { mutableStateOf(st.aiModel) }
+            var key by remember(st.aiKey) { mutableStateOf(st.aiKey) }
+            var model by remember(st.aiModel) { mutableStateOf(st.aiModel) }
             Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
                 Column {
                     Toggle("Usar Gemini con mi clave", "Responde preguntas libres con tus números. Sin clave, Plata responde con sus cálculos, sin internet.", st.aiEnabled) { v ->

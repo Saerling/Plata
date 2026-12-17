@@ -34,11 +34,16 @@ object Ia {
             Stats.realFoodDay(s, now)?.let { appendLine("Gasto real en comida del último mes: $it al día.") }
             appendLine("Pagos programados: " + s.recurring.filter { it.active }.joinToString { "${it.name} ${it.amount} ${it.period.label.lowercase()} próximo ${d(it.next)}" })
             appendLine("Precios de mercado (D1 ${Market.PRICES_DATE}; 'est' = estimado): " + Market.priced(st.prices).joinToString { "${it.name} ${it.pack} ${it.price}${if (it.verified) "" else " est"}" })
-            appendLine("Almuerzo corriente en Bogotá 2026 según Acodres: 14.000 a 15.000 en zonas residenciales y desde 16.000 en zonas comerciales. Pasaje TransMilenio/SITP 2026: 3.550.")
+            appendLine("Almuerzo corriente en Bogotá 2026 según Acodres: de 14.000 a 18.000 (14.000-15.000 en zonas residenciales). Pasaje TransMilenio/SITP 2026: 3.550.")
             appendLine("Últimos movimientos (fecha, tipo, monto, categoría, comercio):")
-            s.txs.filter { !it.pending }.take(40).forEach { appendLine("${d(it.ts)} ${if (it.kind == Kind.INCOME) "ingreso" else "gasto"} ${it.amount} ${it.category} ${it.merchant.take(30)}") }
+            s.txs.filter { !it.pending }.take(40).forEach { appendLine("${d(it.ts)} ${if (it.kind == Kind.INCOME) "ingreso" else "gasto"} ${it.amount} ${it.category} ${clean(it.merchant)}") }
         }
     }
+
+    private val digits = Regex("\\d{3,}")
+
+    /** Comercio sin números largos (cuentas, referencias) por si vino de un texto pegado o una foto. */
+    private fun clean(m: String) = m.replace(digits, "#").take(30)
 
     private const val SYSTEM = "Eres Plata, el asistente de finanzas personales del usuario, un estudiante universitario en Bogotá. " +
         "Hablas en español colombiano, claro y directo, como un amigo que sabe de plata. Respondes corto: 2 a 6 frases o una lista breve. " +
@@ -59,7 +64,7 @@ object Ia {
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
             .put("contents", contents)
-            .put("generationConfig", JSONObject().put("temperature", 0.4).put("maxOutputTokens", 900))
+            .put("generationConfig", JSONObject().put("temperature", 0.4).put("maxOutputTokens", 2048))
         val first = runCatching { call(key, model, body) }
         if (first.isSuccess) return first.getOrThrow()
         // Si el modelo guardado ya no existe, prueba con el Flash que ofrezca la cuenta.
@@ -77,8 +82,10 @@ object Ia {
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) error("Gemini respondió $code")
-            val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-            return (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim().replace("**", "")
+            val parts = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: error("Gemini no devolvió texto")
+            val out = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim().replace("**", "")
+            if (out.isEmpty()) error("Gemini no devolvió texto")
+            return out
         } finally { c.disconnect() }
     }
 
@@ -91,7 +98,7 @@ object Ia {
             .filter { m -> m.getString("name").contains("flash") && !m.getString("name").contains("image") && !m.getString("name").contains("tts") &&
                 (m.optJSONArray("supportedGenerationMethods")?.let { a -> (0 until a.length()).any { a.getString(it) == "generateContent" } } ?: false) }
             .map { it.getString("name").removePrefix("models/") }
-            .maxOrNull()
+            .let { l -> l.firstOrNull { it == "gemini-flash-latest" } ?: l.filter { !it.contains("lite") }.maxOrNull() ?: l.maxOrNull() }
     }.getOrNull()
 
     /** Prueba la clave con una pregunta mínima. */

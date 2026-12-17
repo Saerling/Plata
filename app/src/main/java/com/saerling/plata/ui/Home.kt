@@ -357,7 +357,7 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, realFood: Lo
             }
             if (realFood != null) {
                 Spacer(Modifier.height(6.dp))
-                Text("En el último mes gastaste ${money(realFood, hide)} al día en comida" + if (realFood > v.foodDay) ", más que el plan." else ".", style = T.small, color = if (realFood > v.foodDay * 12 / 10) p.warn else p.faint)
+                Text("En el último mes gastaste ${money(realFood, hide)} al día en comida" + if (realFood > v.foodDay * 12 / 10) ", más que el plan." else ".", style = T.small, color = if (realFood > v.foodDay * 12 / 10) p.warn else p.faint)
             }
             Spacer(Modifier.height(12.dp))
             Text(

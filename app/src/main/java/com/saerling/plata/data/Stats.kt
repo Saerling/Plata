@@ -94,7 +94,7 @@ object Stats {
     /** Lo que de verdad gastas al día en comida (restaurantes, mercado, gasto hormiga), con 14+ días de datos; null si aún no hay. */
     fun realFoodDay(s: Snapshot, now: Long = System.currentTimeMillis()): Long? {
         val from = now - 30 * Dates.DAY
-        val food = setOf("Restaurantes", "Mercado", "Gasto hormiga")
+        val food = setOf("Restaurantes", "Mercado")
         val l = s.txs.filter { !it.pending && it.kind == Kind.EXPENSE && it.ts >= from && it.category in food }
         val first = s.txs.filter { !it.pending && it.ts >= from }.minOfOrNull { it.ts } ?: return null
         val days = ((now - first) / Dates.DAY).toInt()

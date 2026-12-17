@@ -174,7 +174,8 @@ object Asistente {
             if (sh.leftoverNames.isNotEmpty()) append(" Te sobra para la semana siguiente: ${sh.leftoverNames.joinToString()}.")
 
             sh.lines.forEach { append("\n• ${it.packs} × ${it.item.name} (${it.item.pack}): ${f(it.cost)}") }
-            append("\n\nCon eso cocinas: " + sh.menu.joinToString { it.r.name.lowercase() } + ".")
+            val cook = (sh.menu + listOfNotNull(sh.breakfast)).joinToString { it.r.name.lowercase() }
+            if (cook.isNotEmpty()) append("\n\nCon eso cocinas: $cook.")
         }
     }
 
