@@ -94,6 +94,10 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
             }
         }
         item {
+            SectionTitle("Hasta el próximo pago")
+            PlanChanges(s, a, Modifier.appear(1))
+        }
+        item {
             val e = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
             SectionTitle("Fondo de emergencia")
             Panel(Modifier.fillMaxWidth().appear(1), onClick = onFund) {

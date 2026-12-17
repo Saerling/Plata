@@ -15,6 +15,7 @@ object Asistente {
         "¿Qué compro en el mercado para que me rinda?",
         "¿Qué me puedo dar y qué no?",
         "¿Cómo va mi fondo de emergencia?",
+        "Me pagan el 30 y hasta entonces no pago pasajes",
     )
 
     private fun norm(s: String) = s.lowercase(Locale.ROOT).replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
@@ -41,6 +42,7 @@ object Asistente {
             else -> "en este ciclo"
         }
 
+        if (Regex("(que (tienes|tenes) en cuenta|que te dije|que cambia|que sabes de (los|estos) (proximos )?dias|que estas contando|cuando me pagan)").containsMatchIn(l)) return planList(s, now)
         if (l.contains("puedo") && (l.contains("gastar") || l.contains("comprar") || l.contains("pagar") || l.contains("darme"))) {
             val want = QuickParser.parse(q.replace("?", ""), now).maxOfOrNull { it.amount }
             return if (want != null) canSpend(s, want, now) else todayText(s, now)
@@ -108,10 +110,75 @@ object Asistente {
         val v = Stats.survival(s, now = now)
         if (!v.known) return "No te queda plata registrada para este ciclo. Registra tu ingreso o tu presupuesto en Plan y te armo el plan del mes."
         return realFoodNote(s, now).let { note -> when (v.verdict) {
-            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. Ya aparté ${f(v.fixed)} de pagos fijos y ${f(v.buffer)} para imprevistos hasta el corte (${v.daysLeft} días)."
-            Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario hasta el corte, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
-            Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos hasta el corte. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
-        } + note }
+            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. ${setAside(v)} y ${f(v.buffer)} para imprevistos ${until(v)} (${v.daysLeft} días)."
+            Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario ${until(v)}, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
+            Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos ${until(v)}. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
+        } + note + counting(v) }
+    }
+
+    /** "hasta que te paguen el 30 dic" o "hasta el corte". */
+    fun until(v: Survival): String = if (v.payday > 0) "hasta que te paguen el ${Dates.short(v.payday)}" else "hasta el corte"
+
+    private fun setAside(v: Survival): String {
+        val fijos = v.fixed - v.reserved
+        val parts = listOfNotNull(
+            "${f(fijos)} de pagos fijos".takeIf { fijos > 0 },
+            "${f(v.reserved)} para lo que me dijiste que vas a gastar".takeIf { v.reserved > 0 },
+        )
+        return if (parts.isEmpty()) "No hay pagos fijos pendientes; aparté" else "Ya aparté " + parts.joinToString(", ") + ","
+    }
+
+    private fun counting(v: Survival): String {
+        val l = v.adjusts.filter { it.kind != AdjKind.PAYDAY }
+        return if (l.isEmpty()) "" else "\n\nTengo en cuenta: " + l.joinToString("; ") { Market.describe(it).replaceFirstChar { c -> c.lowercase() } } + "."
+    }
+
+    /**
+     * Si el mensaje cuenta algo de los días que vienen («hasta el 30 no pago pasajes»), devuelve la lista nueva y la respuesta.
+     * null si es una pregunta normal.
+     */
+    fun applyPlan(text: String, s: Snapshot, now: Long = System.currentTimeMillis()): Pair<List<Adjust>, String>? {
+        val fixed = s.recurring.filter { it.active && it.kind == Kind.EXPENSE }.map { it.name }
+        val r = com.saerling.plata.detect.PlanParser.parse(text, now, fixed) ?: return null
+        val before = Stats.survival(s, now = now)
+        var list = Market.live(s.settings.adjusts, now)
+        val removed = when {
+            r.clear -> list.also { list = emptyList() }
+            r.remove != null -> list.filter(r.remove).also { gone -> list = list - gone.toSet() }
+            else -> emptyList()
+        }
+        for (a in r.adds) {
+            // Una sola fecha de pago; para lo demás, lo nuevo reemplaza a lo mismo dicho antes.
+            list = when (a.kind) {
+                AdjKind.PAYDAY -> list.filter { it.kind != AdjKind.PAYDAY }
+                AdjKind.RESERVE, AdjKind.SKIP -> list.filter { !(it.kind == a.kind && Market.sameThing(it.label, a.label) && it.from == a.from) }
+                else -> list.filter { !(it.kind == a.kind && it.meal == a.meal && it.from == a.from) }
+            } + a
+        }
+        val after = Stats.survival(s.copy(settings = s.settings.copy(adjusts = list)), now = now)
+        val out = StringBuilder()
+        if (r.adds.isNotEmpty()) out.append("Listo, lo tengo en cuenta:\n").append(r.adds.joinToString("\n") { "• " + Market.describe(it, now) })
+        if (removed.isNotEmpty()) { if (out.isNotEmpty()) out.append("\n\n"); out.append(if (r.clear) "Borré todo lo que me habías dicho (${removed.size})." else "Quité: " + removed.joinToString("; ") { Market.describe(it, now) } + ".") }
+        else if ((r.clear || r.remove != null) && r.adds.isEmpty()) out.append("No tenía nada de eso en cuenta.")
+        r.notes.forEach { if (out.isNotEmpty()) out.append("\n\n"); out.append(it) }
+        if (list != s.settings.adjusts && after.known) {
+            out.append("\n\n")
+            out.append(when (after.verdict) {
+                Verdict.SHORT -> "Con esto te faltan unos ${f(after.shortfall)} para lo necesario ${until(after)}."
+                else -> "Ahora hoy puedes gastar unos ${f(after.today)} (antes ${f(before.today)})" +
+                    (if (after.verdict == Verdict.OK) " y te quedan ${f(after.free)} libres ${until(after)}." else ", pero quedas justo: nada de gustos por ahora.")
+            })
+        }
+        return list to out.toString()
+    }
+
+    /** Lo que Plata tiene en cuenta ahora mismo. */
+    fun planList(s: Snapshot, now: Long): String {
+        val l = Market.live(s.settings.adjusts, now)
+        if (l.isEmpty()) return "Por ahora no me has dicho nada especial para los próximos días. Puedes decirme cosas como «me pagan el 30», «hasta el viernes no pago pasajes», «ya pagué el arriendo» o «el 24 voy a gastar 150k en regalos»."
+        val v = Stats.survival(s, now = now)
+        return "Esto tengo en cuenta ${until(v)}:\n" + l.joinToString("\n") { "• " + Market.describe(it, now) } +
+            "\n\nPara quitar algo, dime «olvida lo de los pasajes» o «borra todo», o hazlo en Plan."
     }
 
     fun realFoodNote(s: Snapshot, now: Long): String {
@@ -130,8 +197,8 @@ object Asistente {
         if (!before.known) return "Aún no sé cuánta plata tienes este ciclo. Registra tu ingreso o fija tu presupuesto en Plan."
         return when (after.verdict) {
             Verdict.OK -> "Sí puedes gastar ${f(want)}. Lo necesario sigue cubierto y te quedarían ${f(after.free)} libres, unos ${f(after.freeDay)} al día (antes ${f(before.freeDay)})."
-            Verdict.TIGHT -> "Puedes, pero quedas justo: la comida (${f(after.foodDay)} al día) y los pasajes siguen cubiertos, aunque no te sobraría para gustos hasta el corte."
-            Verdict.SHORT -> "Mejor no: con ese gasto de ${f(want)} te faltarían ${f(after.shortfall)} para comida, pasajes y pagos fijos hasta el corte." +
+            Verdict.TIGHT -> "Puedes, pero quedas justo: la comida (${f(after.foodDay)} al día) y los pasajes siguen cubiertos, aunque no te sobraría para gustos ${until(after)}."
+            Verdict.SHORT -> "Mejor no: con ese gasto de ${f(want)} te faltarían ${f(after.shortfall)} para comida, pasajes y pagos fijos ${until(after)}." +
                 if (before.verdict != Verdict.SHORT && before.free > 0) " Lo máximo que puedes gastar sin tocar lo necesario es ${f(before.free)}." else ""
         }
     }
@@ -143,7 +210,7 @@ object Asistente {
         val week = Market.treats.filter { it.second > v.freeDay && it.second <= v.free / 4 }.map { it.first }
         val no = Market.treats.filter { it.second > v.free / 4 }.map { it.first }
         return buildString {
-            append("Te quedan ${f(max0(v.free))} libres hasta el corte, unos ${f(v.freeDay)} al día.")
+            append("Te quedan ${f(max0(v.free))} libres ${until(v)}, unos ${f(v.freeDay)} al día.")
             if (yes.isNotEmpty()) append("\n\nTodos los días puedes: ${yes.joinToString().lowercase()}.")
             if (week.isNotEmpty()) append("\n\nUna vez por semana: ${week.joinToString().lowercase()}.")
             if (no.isNotEmpty()) append("\n\nNo te alcanza ahora: ${no.joinToString().lowercase()}.")

@@ -59,6 +59,8 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, onClose: () -> Unit, onS
         val history = chat.toList()
         chat += true to q.trim()
         input = ""
+        // «Hasta el 30 no pago pasajes», «me pagan el 30»…: se guarda y el plan se recalcula, sin internet.
+        a.plan(q)?.let { chat += false to it; return }
         if (!ai) { chat += false to Asistente.answer(q, s); return }
         thinking = true
         chat += false to "Pensando…"

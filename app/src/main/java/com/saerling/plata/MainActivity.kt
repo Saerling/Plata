@@ -134,7 +134,13 @@ class MainActivity : FragmentActivity() {
         access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         if (access && Build.VERSION.SDK_INT >= 24) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
         if (repo.settings().lock && !unlocked) authenticate() else unlocked = true
-        if (repo.state.value.loaded) repo.refreshRecurring()
+        if (repo.state.value.loaded) {
+            repo.refreshRecurring()
+            // Lo que ya pasó (una fecha de pago vencida, días sin pasaje que terminaron) se borra solo.
+            val adj = repo.settings().adjusts
+            val live = com.saerling.plata.data.Market.live(adj, System.currentTimeMillis())
+            if (live.size != adj.size) repo.update { it.copy(adjusts = live) }
+        }
         // El instalador solo se abre con Plata al frente; si la descarga terminó mientras estabas fuera, se abre al volver.
         com.saerling.plata.sys.Updater.onReady = { uri -> runOnUiThread { runCatching { com.saerling.plata.sys.Updater.install(this, uri) }.onFailure { toast("No se pudo abrir el instalador") } } }
         com.saerling.plata.sys.Updater.ready?.let { com.saerling.plata.sys.Updater.onReady?.invoke(it) }
@@ -310,5 +316,11 @@ class MainActivity : FragmentActivity() {
         }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }
+        override fun plan(text: String): String? {
+            val r = com.saerling.plata.data.Asistente.applyPlan(text, repo.state.value) ?: return null
+            if (r.first != repo.state.value.settings.adjusts) repo.update { it.copy(adjusts = r.first) }
+            return r.second
+        }
+        override fun setAdjusts(l: List<com.saerling.plata.data.Adjust>) { repo.update { it.copy(adjusts = l) } }
     }
 }

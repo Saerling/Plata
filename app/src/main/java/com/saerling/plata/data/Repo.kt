@@ -47,6 +47,8 @@ data class Settings(
     val breakfastPrice: Long = 8_000, val lunchPrice: Long = 14_000, val dinnerPrice: Long = 14_000, val snack: Long = 3_000,
     /** Asistente con Gemini usando la clave del propio usuario (apagado por defecto). */
     val aiEnabled: Boolean = false, val aiKey: String = "", val aiModel: String = "gemini-3.6-flash",
+    /** Lo que le dijiste a Plata que cambia hasta el próximo pago. */
+    val adjusts: List<Adjust> = emptyList(),
 ) {
     val food: FoodProfile get() = FoodProfile(breakfastOut, lunchOut, dinnerOut, breakfastPrice, lunchPrice, dinnerPrice, snack, prices)
 }
@@ -109,6 +111,7 @@ class Repo(private val ctx: Context) {
         prefs.getBoolean("bOut", false), prefs.getBoolean("lOut", true), prefs.getBoolean("dOut", false),
         prefs.getLong("bPrice", 8_000), prefs.getLong("lPrice", 14_000), prefs.getLong("dPrice", 14_000), prefs.getLong("snack", 3_000),
         prefs.getBoolean("aiOn", false), prefs.getString("aiKey", "") ?: "", prefs.getString("aiModel", "gemini-3.6-flash") ?: "gemini-3.6-flash",
+        Adjust.decodeAll(prefs.getString("adjust", "") ?: ""),
     )
 
     fun settings(): Settings = _state.value.settings
@@ -124,7 +127,8 @@ class Repo(private val ctx: Context) {
             .putString("prices", s.prices.entries.joinToString(";") { "${it.key}=${it.value}" })
             .putBoolean("bOut", s.breakfastOut).putBoolean("lOut", s.lunchOut).putBoolean("dOut", s.dinnerOut)
             .putLong("bPrice", s.breakfastPrice).putLong("lPrice", s.lunchPrice).putLong("dPrice", s.dinnerPrice).putLong("snack", s.snack)
-            .putBoolean("aiOn", s.aiEnabled).putString("aiKey", s.aiKey).putString("aiModel", s.aiModel).apply()
+            .putBoolean("aiOn", s.aiEnabled).putString("aiKey", s.aiKey).putString("aiModel", s.aiModel)
+            .putString("adjust", Adjust.encodeAll(s.adjusts)).apply()
         _state.value = _state.value.copy(settings = s)
         Widgets.refresh(ctx)
     }

@@ -26,6 +26,9 @@ object Ia {
             appendLine("Ciclo actual: ${d(sum.start)} a ${d(sum.end - 1)}; faltan ${sum.daysLeft} días para el corte.")
             appendLine("Ingresos del ciclo: ${sum.income}. Gastos del ciclo: ${sum.expense}. Apartado al fondo de emergencia en el ciclo: ${sum.fundNet}. Disponible: ${sum.available}.")
             appendLine("Presupuesto: ${sum.budget}. Pagos fijos o pendientes que faltan hasta el corte: ${sum.upcoming}.")
+            if (v.payday > 0) appendLine("Próximo pago que dijo el usuario: ${d(v.payday)}${if (v.paydayAmount > 0) " por ${v.paydayAmount}" else ""}. El plan reparte hasta esa fecha (${v.daysLeft} días), no hasta el corte.")
+            val told = v.adjusts.filter { it.kind != AdjKind.PAYDAY }
+            if (told.isNotEmpty()) appendLine("Lo que el usuario dijo que cambia en estos días (ya está en el cálculo): " + told.joinToString("; ") { Market.describe(it, now) } + ". Apartado para gastos que anunció: ${v.reserved}. Pagos fijos que no cuentan porque ya los pagó o no los paga: ${v.skipped}.")
             appendLine("Plan calculado por la app (primero lo necesario): comida ${v.foodDay}/día, pasajes ${v.transportDay}/día, colchón de imprevistos ${v.buffer} en total, libre ${v.freeDay}/día, libre total ${v.free}, estado ${v.verdict}. Ya gastado hoy: ${v.spentToday}.")
             appendLine("Cómo come: desayuno ${if (st.breakfastOut) "afuera ${st.breakfastPrice}" else "en casa"}, almuerzo ${if (st.lunchOut) "afuera ${st.lunchPrice}" else "en casa"}, comida ${if (st.dinnerOut) "afuera ${st.dinnerPrice}" else "en casa"}, onces ${st.snack}/día. Plato hecho en casa ≈ ${Market.homeMain(st.prices)}, desayuno en casa ≈ ${Market.homeBreakfast(st.prices)}.")
             appendLine("Transporte: pasaje ${st.fare}, ${st.trips} viajes al día, ${st.transportDays} días por semana.")

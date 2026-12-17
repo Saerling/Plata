@@ -88,7 +88,22 @@ object Stats {
         // Lo de hoy se suma de vuelta para repartir desde el inicio del día y luego se descuenta entero del cupo de hoy.
         val spentToday = s.txs.filter { !it.pending && it.kind == Kind.EXPENSE && it.ts >= today0 }.sumOf { it.amount }
         val money = (if (sum.income > 0) sum.available else sum.budget - sum.expense - sum.fundNet) + spentToday - spend
-        return Market.plan(money, sum.daysLeft, sum.upcoming, st.fare, st.trips, st.transportDays, st.bufferPct, st.food, spentToday + spend, sum.income > 0 || sum.budget > 0)
+        val end = Market.endOf(st.adjusts, sum.end, now)
+        return Market.planDays(money, now, end, dues(s, now, end), st.fare, st.trips, st.transportDays, st.bufferPct, st.food,
+            st.adjusts, spentToday + spend, sum.income > 0 || sum.budget > 0)
+    }
+
+    /** Cada pago fijo o pendiente que cae antes de [end] (un semanal puede caer varias veces). */
+    fun dues(s: Snapshot, now: Long, end: Long): List<Due> {
+        val out = ArrayList<Due>()
+        for (r in s.recurring) if (r.active && r.kind == Kind.EXPENSE) {
+            var t = r.next; var guard = 0
+            while (t < now && guard++ < 1000) t = Dates.next(t, r.period)
+            var n = 0
+            while (t < end && n++ < 40) { out += Due(t, r.amount, r.name); t = Dates.next(t, r.period) }
+        }
+        s.pending.filter { it.kind == Kind.EXPENSE && it.ts >= Dates.cycleStart(now, s.settings.cycleDay) && it.ts < end }.forEach { out += Due(it.ts, it.amount, it.merchant.ifBlank { it.category }) }
+        return out
     }
 
     /** Lo que de verdad gastas al día en comida (restaurantes, mercado, gasto hormiga), con 14+ días de datos; null si aún no hay. */

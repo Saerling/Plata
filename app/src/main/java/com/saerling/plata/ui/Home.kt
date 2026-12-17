@@ -342,7 +342,7 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, realFood: Lo
                 Box(Modifier.size(8.dp).clip(CircleShape).background(tone))
                 Spacer(Modifier.width(8.dp))
                 Text("Hoy puedes gastar", style = T.small, color = p.muted, modifier = Modifier.weight(1f))
-                Text("${v.daysLeft} días al corte", style = T.small, color = p.faint)
+                Text(if (v.payday > 0) "${v.daysLeft} días al pago" else "${v.daysLeft} días al corte", style = T.small, color = p.faint)
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Bottom) {
@@ -363,12 +363,18 @@ fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, realFood: Lo
             Text(
                 if (!v.known) "Registra tu ingreso del mes o fija un presupuesto en Plan, y te digo cuánto puedes gastar en comida, pasajes y gustos."
                 else when (v.verdict) {
-                    com.saerling.plata.data.Verdict.OK -> "Lo necesario está cubierto hasta el corte: ${money(v.fixed, hide)} de pagos fijos, comida, pasajes y ${money(v.buffer, hide)} para imprevistos."
+                    com.saerling.plata.data.Verdict.OK -> "Lo necesario está cubierto ${com.saerling.plata.data.Asistente.until(v)}: ${money(v.fixed, hide)} ${if (v.reserved > 0) "de pagos fijos y lo que vas a gastar" else "de pagos fijos"}, comida, pasajes y ${money(v.buffer, hide)} para imprevistos."
                     com.saerling.plata.data.Verdict.TIGHT -> "Vas justo: alcanza para comida, pasajes y pagos fijos, pero no para gustos hasta que entre plata."
                     com.saerling.plata.data.Verdict.SHORT -> "No alcanza para lo básico: faltan ${money(v.shortfall, hide)}. Prioriza pagos fijos y mercado; cocina para varios días."
                 },
                 style = T.small, color = if (!v.known || v.verdict == com.saerling.plata.data.Verdict.OK) p.muted else tone,
             )
+            val told = remember(v.adjusts) { v.adjusts.filter { it.kind != com.saerling.plata.data.AdjKind.PAYDAY }.map { com.saerling.plata.data.Market.describe(it) } }
+            if (told.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Contando: " + told.take(2).joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + if (told.size > 2) " y ${told.size - 2} más." else ".",
+                    style = T.small, color = p.faint, maxLines = 2)
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("¿Y si gasto…?", Modifier.weight(1f), primary = false, onClick = onSimulate)

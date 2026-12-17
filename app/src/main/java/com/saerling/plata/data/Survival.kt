@@ -1,5 +1,6 @@
 package com.saerling.plata.data
 
+import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -47,14 +48,26 @@ data class Survival(
     val spentToday: Long = 0,
     /** false si no hay ingreso ni presupuesto registrados: no se puede opinar todavía. */
     val known: Boolean = true,
+    /** Hasta cuándo se reparte (el próximo pago o el corte); 0 si no se sabe. */
+    val end: Long = 0,
+    /** Lo apartado para gastos que dijiste que vienen (regalos, matrícula…), incluido en [fixed]. */
+    val reserved: Long = 0,
+    /** Comida y pasajes de hoy según lo que dijiste (pueden ser 0); -1 = usar el promedio. */
+    val todayFood: Long = -1, val todayTransport: Long = -1,
+    /** Lo apartado para hoy que ya se gastó: no se descuenta dos veces. */
+    val reservedToday: Long = 0,
+    /** Lo que se dejó de contar porque dijiste que ya lo pagaste o que no lo pagas. */
+    val skipped: Long = 0,
+    val payday: Long = 0, val paydayAmount: Long = 0,
+    val adjusts: List<Adjust> = emptyList(),
 ) {
     val needs: Long get() = fixed + transport + food
-    val foodDay: Long get() = food / max(1, daysLeft)
-    val transportDay: Long get() = transport / max(1, daysLeft)
+    val foodDay: Long get() = if (todayFood >= 0) todayFood else food / max(1, daysLeft)
+    val transportDay: Long get() = if (todayTransport >= 0) todayTransport else transport / max(1, daysLeft)
     /** Si vas justo, no hay plata para gustos aunque sobre algo: eso queda como colchón. */
     val freeDay: Long get() = if (verdict == Verdict.OK) max(0, free) / max(1, daysLeft) else 0
     /** Lo que puede salir hoy sin poner en riesgo lo necesario, menos lo que ya gastaste hoy. */
-    val today: Long get() = max(0, (if (verdict == Verdict.SHORT) max(0, money) / max(1, daysLeft) else foodDay + transportDay + freeDay) - spentToday)
+    val today: Long get() = max(0, (if (verdict == Verdict.SHORT) max(0, money) / max(1, daysLeft) else foodDay + transportDay + freeDay) + reservedToday - spentToday)
     val shortfall: Long get() = if (verdict == Verdict.SHORT) max(0, needs - money) else 0
 }
 
@@ -203,4 +216,172 @@ object Market {
         }
         return Survival(money, d, fixed, transport, foodTotal, buffer, free, verdict, spentToday, known)
     }
+
+    /** Fin del reparto: el próximo pago que dijiste (si viene) o el corte del ciclo. */
+    fun endOf(adjusts: List<Adjust>, cycleEnd: Long, now: Long): Long {
+        val t0 = Dates.startOfDay(now)
+        val pay = adjusts.filter { it.kind == AdjKind.PAYDAY && it.from > t0 }.minOfOrNull { it.from }
+        return pay ?: cycleEnd
+    }
+
+    /** Lo que aún cuenta: quita lo vencido (ventanas que ya pasaron, pagos o reservas de días anteriores). */
+    fun live(adjusts: List<Adjust>, now: Long): List<Adjust> {
+        val t0 = Dates.startOfDay(now)
+        return adjusts.filter {
+            when (it.kind) {
+                AdjKind.PAYDAY -> it.from > t0
+                AdjKind.RESERVE -> it.from == 0L || it.from >= t0
+                else -> it.until > t0
+            }
+        }
+    }
+
+    /** Lunes = 0 … domingo = 6. */
+    private fun weekIdx(ts: Long): Int = (Calendar.getInstance().apply { timeInMillis = ts }.get(Calendar.DAY_OF_WEEK) + 5) % 7
+
+    /**
+     * El plan día por día hasta [end] con lo que le dijiste a Plata: días sin pasaje, comidas en casa o que te dan,
+     * pagos fijos que ya hiciste y plata apartada para algo. Primero lo necesario, luego imprevistos y al final lo libre.
+     */
+    fun planDays(
+        money: Long, now: Long, end: Long, dues: List<Due>, fare: Long, trips: Int, transportDaysPerWeek: Int, bufferPct: Int,
+        food: FoodProfile, adjusts: List<Adjust>, spentToday: Long = 0, known: Boolean = true,
+    ): Survival {
+        val t0 = Dates.startOfDay(now)
+        val adj = live(adjusts, now)
+        val d = max(1, ((Dates.startOfDay(end) - t0 + Dates.DAY / 2) / Dates.DAY).toInt())
+        val hb = homeBreakfast(food.prices); val hm = homeMain(food.prices)
+        var transport = 0L; var foodTotal = 0L; var todayFood = 0L; var todayTransport = 0L
+        var day = t0
+        for (i in 0 until d) {
+            val on = adj.filter { it.from <= day && day < it.until }
+            val noBus = on.any { it.kind == AdjKind.NO_TRANSPORT }
+            val bus = if (!noBus && (transportDaysPerWeek >= 7 || weekIdx(day) < transportDaysPerWeek)) trips * fare else 0L
+            fun meal(bit: Int, out: Boolean, outPrice: Long, home: Long): Long {
+                val o = on.lastOrNull { it.meal and bit != 0 && it.kind in MEALS }
+                return when (o?.kind) {
+                    AdjKind.MEAL_FREE -> 0
+                    AdjKind.MEAL_HOME -> home
+                    AdjKind.MEAL_OUT -> outPrice
+                    else -> if (out) outPrice else home
+                }
+            }
+            val allFree = on.any { it.kind == AdjKind.MEAL_FREE && it.meal and 7 == 7 }
+            val f = meal(1, food.breakfastOut, food.breakfastPrice, hb) + meal(2, food.lunchOut, food.lunchPrice, hm) +
+                meal(4, food.dinnerOut, food.dinnerPrice, hm) + if (allFree) 0 else food.snack
+            transport += bus; foodTotal += f
+            if (i == 0) { todayFood = f; todayTransport = bus }
+            // Siguiente día por calendario (respeta cambios de horario).
+            day = Dates.startOfDay(day + Dates.DAY + Dates.DAY / 4)
+        }
+        // Pagos fijos que faltan, menos los que dijiste que ya pagaste o que no pagas.
+        var skipped = 0L
+        val skips = adj.filter { it.kind == AdjKind.SKIP }
+        var fixed = 0L
+        val partial = HashMap<Adjust, Long>()
+        for (due in dues.sortedBy { it.ts }) {
+            if (due.ts >= end) continue
+            val sk = skips.firstOrNull { (it.until == Long.MAX_VALUE || due.ts < it.until) && sameThing(it.label, due.name) }
+            if (sk == null) { fixed += due.amount; continue }
+            if (sk.amount <= 0) { skipped += due.amount; continue }
+            // "ya pagué 300k del arriendo": solo se descuenta esa parte una vez.
+            val usedPart = partial[sk] ?: 0
+            val cut = min(due.amount, max(0, sk.amount - usedPart))
+            partial[sk] = usedPart + cut
+            skipped += cut; fixed += due.amount - cut
+        }
+        val reserves = adj.filter { it.kind == AdjKind.RESERVE && (it.from == 0L || it.from < end) }
+        val todayRes = reserves.filter { it.from == t0 }.sumOf { it.amount }
+        val reservedToday = min(todayRes, spentToday)
+        val reserved = reserves.sumOf { it.amount } - reservedToday
+        fixed += reserved
+        val afterNeeds = money - fixed - transport - foodTotal
+        val buffer = max(0, min(afterNeeds, money * bufferPct / 100))
+        val free = afterNeeds - buffer
+        val verdict = when {
+            afterNeeds < 0 -> Verdict.SHORT
+            free < money / 20 -> Verdict.TIGHT
+            else -> Verdict.OK
+        }
+        val pay = adj.filter { it.kind == AdjKind.PAYDAY }.minByOrNull { it.from }
+        return Survival(money, d, fixed, transport, foodTotal, buffer, free, verdict, spentToday, known, end, reserved,
+            todayFood, todayTransport, reservedToday, skipped, pay?.from ?: 0, pay?.amount ?: 0, adj)
+    }
+
+    private val MEALS = setOf(AdjKind.MEAL_HOME, AdjKind.MEAL_FREE, AdjKind.MEAL_OUT)
+
+    fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9ñ ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    /** "arriendo" ~ "Arriendo apto", "netflix" ~ "Netflix Premium", "el gym" ~ "Gimnasio". */
+    private val alias = listOf(
+        setOf("gym", "gimnasio", "bodytech", "smartfit", "smart fit"), setOf("luz", "energia", "enel", "codensa"), setOf("agua", "acueducto"),
+        setOf("gas", "vanti"), setOf("internet", "wifi", "etb", "fibra"), setOf("celular", "plan", "movil", "minutos"),
+        setOf("arriendo", "renta", "alquiler", "pieza", "habitacion", "cuarto"), setOf("u", "universidad", "matricula", "semestre"),
+    )
+
+    fun sameThing(said: String, name: String): Boolean {
+        val a = norm(said); val b = norm(name)
+        val aw = a.split(' ').toSet(); val bw = b.split(' ').toSet()
+        if (alias.any { g -> aw.any { it in g } && (bw.any { it in g } || g.any { b.contains(it) && it.length >= 4 }) }) return true
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a.contains(b) || b.contains(a)) return true
+        val words = a.split(' ').filter { it.length >= 4 }
+        return words.any { w -> b.split(' ').any { it.length >= 4 && (it.startsWith(w.take(5)) || w.startsWith(it.take(5))) } }
+    }
+
+    /** Una línea clara de cada cosa que tienes en cuenta. */
+    fun describe(a: Adjust, now: Long = System.currentTimeMillis()): String {
+        val t0 = Dates.startOfDay(now)
+        fun span(): String {
+            val last = if (a.until == Long.MAX_VALUE) 0 else a.until - Dates.DAY
+            val fromTxt = if (a.from > t0) Dates.short(a.from) else ""
+            return when {
+                a.until == Long.MAX_VALUE && fromTxt.isEmpty() -> "hasta el próximo pago"
+                a.until == Long.MAX_VALUE -> "desde el $fromTxt"
+                fromTxt.isNotEmpty() && Dates.startOfDay(last) == a.from -> "el $fromTxt"
+                fromTxt.isNotEmpty() -> "del $fromTxt al ${Dates.short(last)}"
+                Dates.startOfDay(last) == t0 -> "hoy"
+                else -> "hasta el ${Dates.short(last)}"
+            }
+        }
+        fun meals(): String {
+            val n = listOfNotNull("desayuno".takeIf { a.meal and 1 != 0 }, "almuerzo".takeIf { a.meal and 2 != 0 }, "comida".takeIf { a.meal and 4 != 0 })
+            return if (n.size == 3) "Todas las comidas" else n.joinToString(" y ").replaceFirstChar { it.uppercase() }
+        }
+        return when (a.kind) {
+            AdjKind.PAYDAY -> "Próximo pago: ${Dates.short(a.from)}" + if (a.amount > 0) " (${Money.fmt(a.amount)})" else ""
+            AdjKind.NO_TRANSPORT -> "Sin pasajes ${span()}"
+            AdjKind.MEAL_HOME -> "${meals()} en casa ${span()}"
+            AdjKind.MEAL_FREE -> "${meals()} sin pagar ${span()}"
+            AdjKind.MEAL_OUT -> "${meals()} afuera ${span()}"
+            AdjKind.SKIP -> (if (a.amount > 0) "Ya pagaste ${Money.fmt(a.amount)} de " else "No cuenta: ") + a.label
+            AdjKind.RESERVE -> "${Money.fmt(a.amount)} para ${a.label}" + if (a.from > 0) " el ${Dates.short(a.from)}" else ""
+        }
+    }
 }
+
+/** Qué le dijiste a Plata que cambia hasta el próximo pago. */
+enum class AdjKind { PAYDAY, NO_TRANSPORT, MEAL_HOME, MEAL_FREE, MEAL_OUT, SKIP, RESERVE }
+
+/**
+ * Un cambio: [from] inicio del día en que empieza (0 = sin fecha), [until] fin exclusivo (Long.MAX_VALUE = hasta el próximo pago).
+ * PAYDAY y RESERVE usan [from] como su fecha. [meal]: 1 desayuno, 2 almuerzo, 4 comida.
+ */
+data class Adjust(val kind: AdjKind, val from: Long = 0, val until: Long = Long.MAX_VALUE, val amount: Long = 0, val meal: Int = 0, val label: String = "") {
+    fun encode(): String = listOf(kind.name, from, until, amount, meal, label.replace(Regex("[|\\n]"), " ").trim()).joinToString("|")
+
+    companion object {
+        fun decode(line: String): Adjust? {
+            val p = line.split('|')
+            if (p.size < 6) return null
+            val k = AdjKind.entries.firstOrNull { it.name == p[0] } ?: return null
+            return Adjust(k, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: 0, p[4].toIntOrNull() ?: 0, p.drop(5).joinToString(" "))
+        }
+        fun encodeAll(l: List<Adjust>) = l.joinToString("\n") { it.encode() }
+        fun decodeAll(s: String) = s.split('\n').filter { it.isNotBlank() }.mapNotNull { decode(it) }
+    }
+}
+
+/** Un pago que viene antes del próximo pago: un fijo o un pendiente. */
+data class Due(val ts: Long, val amount: Long, val name: String)

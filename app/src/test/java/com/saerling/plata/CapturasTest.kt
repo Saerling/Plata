@@ -49,5 +49,8 @@ class CapturasTest {
     @Test fun actualizacion() = shot("14-actualizacion") { App(it, NoActions, update = com.saerling.plata.sys.Release(9, "0.1.9", "Fondo de emergencia y diseño nuevo", "", 0)) }
     @Test fun simular() = shot("15-simular") { App(it, NoActions, overlay = Overlay.Simulate) }
     @Test fun asistenteRinde() = shot("16-asistente-rinde") { App(it, NoActions, overlay = Overlay.Ask("¿Qué comidas me rinden para varios días?")) }
+    @Test fun cambios() = shot("17-hasta-el-pago", Muestra.conCambios()) { App(it, NoActions, initialTab = Tab.PLAN) }
+    @Test fun cambiosInicio() = shot("18-inicio-con-cambios", Muestra.conCambios()) { App(it, NoActions) }
+    @Test fun cambiosAsistente() = shot("19-asistente-en-cuenta", Muestra.conCambios()) { App(it, NoActions, overlay = Overlay.Ask("¿Qué tienes en cuenta?")) }
     @Test fun vacio() = shot("11-vacio", Snapshot(settings = Settings(onboarded = true), loaded = true)) { App(it, NoActions) }
 }

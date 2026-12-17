@@ -1,5 +1,7 @@
 package com.saerling.plata
 
+import com.saerling.plata.data.AdjKind
+import com.saerling.plata.data.Adjust
 import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Defaults
 import com.saerling.plata.data.FundMove
@@ -50,6 +52,20 @@ object Muestra {
             fund = listOf(FundMove(1, 280_000, now - 6 * d, "10 % de Nómina"), FundMove(2, 1_500_000, now - 40 * d, "Aporte inicial"), FundMove(3, -200_000, now - 20 * d, "Odontólogo")),
             goals = listOf(Goal(1, "Viaje a Cartagena", "✈️", 2_000_000, 740_000, now + 120 * d)),
             settings = Settings(name = "Juan", budget = 2_400_000, onboarded = true, fundPct = 10), loaded = true,
+        )
+    }
+
+    /** La misma muestra con cosas dichas para los próximos días. */
+    fun conCambios(now: Long = System.currentTimeMillis()): Snapshot {
+        val base = snap()
+        val t0 = Dates.startOfDay(now); val d = Dates.DAY
+        return base.copy(
+            settings = base.settings.copy(adjusts = listOf(
+                Adjust(AdjKind.PAYDAY, t0 + 12 * d, Long.MAX_VALUE, 1_200_000),
+                Adjust(AdjKind.NO_TRANSPORT, t0, t0 + 5 * d),
+                Adjust(AdjKind.SKIP, 0, Long.MAX_VALUE, 0, 0, "Internet Claro"),
+                Adjust(AdjKind.RESERVE, t0 + 6 * d, Long.MAX_VALUE, 150_000, 0, "regalos de navidad"),
+            )),
         )
     }
 }

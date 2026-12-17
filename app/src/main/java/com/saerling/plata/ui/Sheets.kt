@@ -339,14 +339,14 @@ fun SimulateSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
                 Compare("Hoy puedes gastar", before.today, after.today, hide)
                 Compare("🍲 Comida al día", before.foodDay, after.foodDay, hide)
                 Compare("✨ Libre al día", before.freeDay, after.freeDay, hide)
-                Compare("Libre hasta el corte", maxOf(0L, before.free), maxOf(0L, after.free), hide)
+                Compare(if (before.payday > 0) "Libre hasta el pago" else "Libre hasta el corte", maxOf(0L, before.free), maxOf(0L, after.free), hide)
             }
         }
         Spacer(Modifier.height(14.dp))
         if (v > 0) {
             val tone = when (after.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; else -> p.expense }
             val verdict = remember(s, v) { com.saerling.plata.data.Asistente.canSpend(s, v, System.currentTimeMillis()) }
-            Text(if (hide) when (after.verdict) { com.saerling.plata.data.Verdict.OK -> "Sí puedes: lo necesario sigue cubierto."; com.saerling.plata.data.Verdict.TIGHT -> "Puedes, pero quedas justo hasta el corte."; else -> "Mejor no: no cubrirías lo necesario." } else verdict,
+            Text(if (hide) when (after.verdict) { com.saerling.plata.data.Verdict.OK -> "Sí puedes: lo necesario sigue cubierto."; com.saerling.plata.data.Verdict.TIGHT -> "Puedes, pero quedas justo ${com.saerling.plata.data.Asistente.until(after)}."; else -> "Mejor no: no cubrirías lo necesario." } else verdict,
                 style = T.body, color = tone)
         }
         if (before.free > 0) {
