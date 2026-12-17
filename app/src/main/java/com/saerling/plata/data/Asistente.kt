@@ -15,7 +15,7 @@ object Asistente {
         "¿Qué compro en el mercado para que me rinda?",
         "¿Qué me puedo dar y qué no?",
         "¿Cómo va mi fondo de emergencia?",
-        "Me pagan el 30 y hasta entonces no pago pasajes",
+        "¿Qué tienes en cuenta para estos días?",
     )
 
     private fun norm(s: String) = s.lowercase(Locale.ROOT).replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
@@ -110,7 +110,7 @@ object Asistente {
         val v = Stats.survival(s, now = now)
         if (!v.known) return "No te queda plata registrada para este ciclo. Registra tu ingreso o tu presupuesto en Plan y te armo el plan del mes."
         return realFoodNote(s, now).let { note -> when (v.verdict) {
-            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. ${setAside(v)} y ${f(v.buffer)} para imprevistos ${until(v)} (${v.daysLeft} días)."
+            Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. ${setAside(v)} ${until(v)} (${v.daysLeft} días)."
             Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario ${until(v)}, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
             Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos ${until(v)}. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
         } + note + counting(v) }
@@ -124,8 +124,9 @@ object Asistente {
         val parts = listOfNotNull(
             "${f(fijos)} de pagos fijos".takeIf { fijos > 0 },
             "${f(v.reserved)} para lo que me dijiste que vas a gastar".takeIf { v.reserved > 0 },
+            "${f(v.buffer)} para imprevistos",
         )
-        return if (parts.isEmpty()) "No hay pagos fijos pendientes; aparté" else "Ya aparté " + parts.joinToString(", ") + ","
+        return "Ya aparté " + (if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " y " + parts.last())
     }
 
     private fun counting(v: Survival): String {
@@ -155,13 +156,17 @@ object Asistente {
                 else -> list.filter { !(it.kind == a.kind && it.meal == a.meal && it.from == a.from) }
             } + a
         }
+        // Lo dicho sin fecha vale hasta el pago (o el corte) que rige ahora.
+        val endNow = Market.endOf(list, Stats.summary(s, now).end, now)
+        list = list.map { if (it.kind != AdjKind.PAYDAY && (it.until == Long.MAX_VALUE && it.kind != AdjKind.RESERVE || it.kind == AdjKind.RESERVE && it.from == 0L)) it.copy(anchor = endNow) else it }
+        if (r.byLabel && removed.isEmpty()) return null // «borra el último gasto» no es de esto: que responda el asistente normal.
         val after = Stats.survival(s.copy(settings = s.settings.copy(adjusts = list)), now = now)
         val out = StringBuilder()
         if (r.adds.isNotEmpty()) out.append("Listo, lo tengo en cuenta:\n").append(r.adds.joinToString("\n") { "• " + Market.describe(it, now) })
         if (removed.isNotEmpty()) { if (out.isNotEmpty()) out.append("\n\n"); out.append(if (r.clear) "Borré todo lo que me habías dicho (${removed.size})." else "Quité: " + removed.joinToString("; ") { Market.describe(it, now) } + ".") }
         else if ((r.clear || r.remove != null) && r.adds.isEmpty()) out.append("No tenía nada de eso en cuenta.")
         r.notes.forEach { if (out.isNotEmpty()) out.append("\n\n"); out.append(it) }
-        if (list != s.settings.adjusts && after.known) {
+        if (list.map { it.copy(anchor = 0) } != s.settings.adjusts.map { it.copy(anchor = 0) } && after.known) {
             out.append("\n\n")
             out.append(when (after.verdict) {
                 Verdict.SHORT -> "Con esto te faltan unos ${f(after.shortfall)} para lo necesario ${until(after)}."

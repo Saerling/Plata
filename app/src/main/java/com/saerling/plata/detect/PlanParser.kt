@@ -19,6 +19,8 @@ object PlanParser {
         val clear: Boolean = false,
         /** Lo que no se pudo entender del todo, para decírselo. */
         val notes: List<String> = emptyList(),
+        /** El "quita X" fue por nombre: si no hay nada con ese nombre, era otra cosa (p. ej. «borra el último gasto»). */
+        val byLabel: Boolean = false,
     ) {
         val empty: Boolean get() = adds.isEmpty() && remove == null && !clear && notes.isEmpty()
     }
@@ -26,7 +28,7 @@ object PlanParser {
     private var original: Map<String, String> = emptyMap()
     private fun pretty(s: String) = s.split(' ').joinToString(" ") { original[it] ?: it }
 
-    private val clauseSplit = Regex("[.;\\n]+|,\\s*(?=\\D)|\\s+y\\s+(?=(ya|no|me|el|la|hasta|voy|tengo|desde|esta|este|del|aparta|separa|guarda|necesito|almuerzo|desayuno|como|cocino)\\b)")
+    private val clauseSplit = Regex("(?<!\\d)\\.|\\.(?!\\d)|[;\\n]+|,\\s*(?=\\D)|\\s+y\\s+(?=(ya|no|me|el|la|hasta|voy|tengo|desde|esta|este|del|aparta|separa|guarda|necesito|almuerzo|desayuno|como|cocino)\\b)")
     private val weekdays = listOf("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo") // lunes = 0
     private val monthNames = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
     private val numWords = mapOf("un" to 1, "una" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4, "cinco" to 5, "seis" to 6, "siete" to 7,
@@ -36,7 +38,10 @@ object PlanParser {
     private val negW = Regex("\\b(no|sin|ya no|nada de|ni)\\b")
     private val noGoW = Regex("\\b(no (voy|vuelvo|tengo que ir|salgo|ire|iré) (a |para )?(la u|la universidad|la nacho|la nacional|clase|clases|estudiar|trabajar|la oficina|el trabajo)|no salgo|no voy a salir|(estoy|entro|salgo|quedo) (de|en) vacaciones|vacaciones|me quedo en (la )?casa|no tengo clase)")
     private val paydayW = Regex("\\b(me (pagan|consignan|depositan|giran|transfieren|pagaran|van a pagar|cae (la plata|el pago|la quincena|el sueldo)|llegan? (la plata|el sueldo|el pago|la mesada|la beca|la quincena|el salario|plata))|(el )?(proximo|siguiente) (pago|sueldo|ingreso)|la (mesada|beca|quincena) (llega|cae|me llega)|pagan el|cobro el)\\b")
-    private val reserveW = Regex("\\b(gastar|gasto|gastare|destinar|destino|destinare|apartar|aparta|aparto|separar|separa|separo|guardar|guarda|guardo|reservar|reserva|reservo|necesito|tengo que (pagar|comprar|dar)|debo (pagar|comprar)|voy a (pagar|comprar|dar|gastar|destinar)|pagare|toca (pagar|comprar)|hay que pagar|comprar|comprare|presupuesto (de|para))\\b")
+    // Apartar plata: un verbo de apartar, o un gasto futuro con fecha o con "para".
+    private val setAsideW = Regex("\\b(destinar|destino|destinare|destina|apartar|aparta|aparto|separar|separa|separo|guardar|guarda|guardo|reservar|reserva|reservo|presupuesto (de|para))\\b")
+    private val futureSpendW = Regex("\\b(tengo que (pagar|comprar|dar)|debo (pagar|comprar)|voy a (pagar|comprar|dar|gastar)|pagare|gastare|toca (pagar|comprar)|hay que pagar|me toca (pagar|comprar))\\b")
+    private val wishW = Regex("\\b(quiero|quisiera|me gustaria|ahorrar|ahorro|so[nñ]ando|antojo)\\b")
     private val pastPaidW = Regex("\\b(ya (pague|cancele|pagamos|compre|esta pago|esta pagado|quedo pago|lo pague|la pague)|pague (el|la|los|las)|ya no (pago|tengo que pagar)|no (voy a pagar|pago|pagare|hay que pagar|tengo que pagar)|este mes no (pago|hay|se paga)|me lo (regalaron|pagaron)|lo cancele)\\b")
     private val removeW = Regex("^(olvida|olvidate de|borra|quita|elimina|ya no cuentes|no cuentes|deja de contar|descarta)\\b")
     private val clearW = Regex("\\b(todo|todos|todas|los cambios|lo que te dije|todo lo que te dije)\\b")
@@ -52,6 +57,8 @@ object PlanParser {
 
     /** null si el texto no habla de los días que vienen (entonces es una pregunta normal). */
     fun parse(text: String, now: Long = System.currentTimeMillis(), fixedNames: List<String> = emptyList()): Result? {
+        // Con signo de pregunta es una pregunta («¿me pagan el 30?», «¿cuándo me pagan?»), no algo que guardar.
+        if (text.contains('?') || text.contains('¿')) return null
         val all = norm(text)
         if (all.isEmpty()) return null
         // Para mostrar «cumpleaños de mi mamá» y no «cumpleanos de mi mama».
@@ -60,37 +67,39 @@ object PlanParser {
         val notes = ArrayList<String>()
         val removes = ArrayList<(Adjust) -> Boolean>()
         var clear = false
+        var byLabel = false
         for (raw in all.split(clauseSplit)) {
             val c = raw.trim().trim(',', ' ')
             if (c.isEmpty()) continue
             // Preguntas ("¿puedo…?", "cuánto…") no son órdenes.
-            if (!removeW.containsMatchIn(c) && (Regex("^(cuanto|cuantos|que|como|cual|cuales|si|y si|en que|para que|por que)\\b").containsMatchIn(c) ||
+            if (!removeW.containsMatchIn(c) && (Regex("^(cuanto|cuantos|cuando|que|cual|cuales|si|y si|en que|para que|por que|dime|muestrame|hazme|dame)\\b").containsMatchIn(c) ||
                     Regex("\\b(puedo|podria|alcanza|alcanzaria|deberia|vale la pena|conviene|cuanto|recomiendas)\\b").containsMatchIn(c))) continue
             if (removeW.containsMatchIn(c)) {
                 val rest = c.replace(removeW, " ").trim()
-                val r = removeFor(rest)
-                when {
-                    r != null -> removes += r
-                    clearW.containsMatchIn(rest) || rest.isEmpty() -> clear = true
-                }
+                // Solo «borra todo», «olvida lo que te dije», «quita los cambios»; «borra todos mis gastos» es otra cosa.
+                if (Regex("^(todo|todos|todo eso|todo lo que te dije|lo que te dije|los cambios|todos los cambios|lo de los proximos dias|lo del plan)$").matches(rest)) { clear = true; continue }
+                val r = removeFor(rest) ?: continue
+                if (r.second) byLabel = true
+                removes += r.first
                 continue
             }
             clause(c, now, fixedNames, adds, notes)
         }
         if (adds.isEmpty() && removes.isEmpty() && !clear && notes.isEmpty()) return null
         val rm: ((Adjust) -> Boolean)? = if (removes.isEmpty()) null else { a -> removes.any { it(a) } }
-        return Result(adds, rm, clear, notes)
+        return Result(adds, rm, clear, notes, byLabel && adds.isEmpty() && notes.isEmpty())
     }
 
-    private fun removeFor(rest: String): ((Adjust) -> Boolean)? {
+    /** Qué quitar y si fue por nombre (true) o por tipo (false). */
+    private fun removeFor(rest: String): Pair<(Adjust) -> Boolean, Boolean>? {
         val r = rest.replace(Regex("^(lo|la|los|las) (de|del) |^(de|del|el|la|lo) "), "").trim()
         return when {
-            transportW.containsMatchIn(r) -> { a -> a.kind == AdjKind.NO_TRANSPORT }
+            transportW.containsMatchIn(r) -> Pair({ a -> a.kind == AdjKind.NO_TRANSPORT }, false)
             paydayW.containsMatchIn(r) || Regex("\\b(pago|sueldo|mesada|quincena|fecha de pago)\\b").containsMatchIn(r) && !Regex("\\bya pague\\b").containsMatchIn(r) ->
-                { a -> a.kind == AdjKind.PAYDAY }
-            Regex("\\b(almuerzo|desayuno|cena|comida|comidas)\\b").containsMatchIn(r) -> { a -> a.kind == AdjKind.MEAL_HOME || a.kind == AdjKind.MEAL_FREE || a.kind == AdjKind.MEAL_OUT }
+                Pair({ a -> a.kind == AdjKind.PAYDAY }, false)
+            Regex("\\b(almuerzo|desayuno|cena|comida|comidas)\\b").containsMatchIn(r) -> Pair({ a -> a.kind == AdjKind.MEAL_HOME || a.kind == AdjKind.MEAL_FREE || a.kind == AdjKind.MEAL_OUT }, false)
             r.isEmpty() || clearW.containsMatchIn(r) && r.split(' ').size <= 4 -> null
-            else -> { a -> (a.kind == AdjKind.RESERVE || a.kind == AdjKind.SKIP) && Market.sameThing(r.replace(Regex("^(la reserva|lo apartado|lo|la) (de|para|del) "), ""), a.label) }
+            else -> Pair({ a -> (a.kind == AdjKind.RESERVE || a.kind == AdjKind.SKIP) && Market.sameThing(r.replace(Regex("^(la reserva|lo apartado|lo|la) (de|para|del) "), ""), a.label) }, true)
         }
     }
 
@@ -102,8 +111,8 @@ object PlanParser {
         // 1) Fecha de pago.
         val payTalk = c.replace(Regex("\\b(hasta|desde|para|antes de) (el |la )?(proximo|siguiente) (pago|sueldo|ingreso)\\b"), " ")
         if (paydayW.containsMatchIn(payTalk) && !pastPaidW.containsMatchIn(c)) {
-            if (point != null && point > t0) adds += Adjust(AdjKind.PAYDAY, point, Long.MAX_VALUE, money ?: 0)
-            else if (point != null) notes += "Esa fecha de pago ya pasó; dime el día del próximo pago."
+            if (point != null && point > t0 && point <= t0 + 62 * Dates.DAY) adds += Adjust(AdjKind.PAYDAY, point, Long.MAX_VALUE, money ?: 0)
+            else if (point != null) notes += "Esa fecha de pago ya pasó o está muy lejos; dime el día del próximo pago."
             else notes += "¿Qué día te pagan? Dime algo como «me pagan el 30»."
             return
         }
@@ -119,9 +128,17 @@ object PlanParser {
             }
         }
         // 3) Plata apartada para algo.
-        if (money != null && reserveW.containsMatchIn(c) && !negW.containsMatchIn(c.take(3))) {
+        val dated = point != null && point >= t0
+        if (money != null && !wishW.containsMatchIn(c) && !negW.containsMatchIn(c.take(3)) &&
+            (setAsideW.containsMatchIn(c) || futureSpendW.containsMatchIn(c) && (dated || Regex("\\bpara\\b").containsMatchIn(c)))) {
+            val what = thing(c)
+            // Si ya es un pago fijo, no se cuenta dos veces.
+            fixedNames.firstOrNull { what.isNotBlank() && Market.sameThing(what, it) }?.let {
+                notes += "«$it» ya está en tus pagos fijos, así que ya lo tengo en cuenta."
+                return
+            }
             val date = point?.takeIf { it >= t0 } ?: if (from > t0) from else 0L
-            adds += Adjust(AdjKind.RESERVE, date, Long.MAX_VALUE, money, 0, pretty(thing(c)).ifBlank { "un gasto planeado" })
+            adds += Adjust(AdjKind.RESERVE, date, Long.MAX_VALUE, money, 0, pretty(what).ifBlank { "un gasto planeado" })
             return
         }
         // 4) Comidas.
@@ -130,7 +147,7 @@ object PlanParser {
         if (freeMeal || mask != 0 && (homeMealW.containsMatchIn(c) || outMealW.containsMatchIn(c))) {
             val kind = when {
                 freeMeal -> AdjKind.MEAL_FREE
-                outMealW.containsMatchIn(c) && !Regex("\\bno (voy a )?compr").containsMatchIn(c) -> AdjKind.MEAL_OUT
+                outMealW.containsMatchIn(c) && !Regex("\\bno (voy a )?(compr|com|almuerz|almorz|cen|desayun)").containsMatchIn(c) -> AdjKind.MEAL_OUT
                 else -> AdjKind.MEAL_HOME
             }
             val m = if (mask != 0) mask else if (kind == AdjKind.MEAL_FREE) 7 else 6
@@ -144,7 +161,7 @@ object PlanParser {
             return
         }
         // 6) Un monto con fecha que no encaja en lo anterior, p. ej. «el 24 regalos 150k».
-        if (money != null && point != null && point >= t0 && Regex("\\b(para|en|de)\\b").containsMatchIn(c)) {
+        if (money != null && dated && !wishW.containsMatchIn(c) && Regex("\\b(para|en)\\b").containsMatchIn(c) && fixedNames.none { Market.sameThing(thing(c), it) }) {
             adds += Adjust(AdjKind.RESERVE, point, Long.MAX_VALUE, money, 0, pretty(thing(c)).ifBlank { "un gasto planeado" })
         }
     }
@@ -184,12 +201,14 @@ object PlanParser {
     fun range(c: String, now: Long): Triple<Long, Long, Long?> {
         val t0 = Dates.startOfDay(now)
         Regex("\\b(?:del|desde el) (\\d{1,2})(?: de ([a-z]+))? (?:al|hasta el) (\\d{1,2})(?: de ([a-z]+))?\\b").find(c)?.let { m ->
-            val a = dayOf(m.groupValues[1].toInt(), m.groupValues[2], now)
-            val b = dayOf(m.groupValues[3].toInt(), m.groupValues[4].ifBlank { m.groupValues[2] }, now, notBefore = a)
-            if (a != null && b != null && b >= a) return Triple(a, next(b), a)
+            // "del 15 al 20" dicho el 17 es lo que queda de ese rango, no el del mes que viene.
+            val a = dayOf(m.groupValues[1].toInt(), m.groupValues[2], now, allowPast = true)
+            val b = dayOf(m.groupValues[3].toInt(), m.groupValues[4].ifBlank { m.groupValues[2] }, now, notBefore = maxOf(a ?: t0, t0))
+            if (a != null && b != null && b >= t0) { val f = maxOf(a, t0); return Triple(f, next(b), f) }
         }
         var from = t0
-        Regex("\\bdesde (el |este |esta )?([a-z0-9]+)(?: de ([a-z]+))?").find(c)?.let { m -> pointOf(m.value.removePrefix("desde "), now)?.let { from = it } }
+        var since = false
+        Regex("\\bdesde (el |este |esta )?([a-z0-9]+)(?: de ([a-z]+))?").find(c)?.let { m -> pointOf(m.value.removePrefix("desde "), now)?.let { from = it; since = true } }
         // "hasta el 30", "hasta el viernes", "hasta mañana", "hasta fin de mes", "hasta el próximo pago".
         Regex("\\bhasta (el |este |esta |la |que )?([a-z0-9]+(?: de [a-z]+| manana| pago| de mes| semana)?)").find(c)?.let { m ->
             val w = m.groupValues[2]
@@ -217,6 +236,7 @@ object PlanParser {
             val sat = addDays(t0, (5 - idx(t0) + 7) % 7)
             return Triple(sat, addDays(sat, 2), sat)
         }
+        if (since) return Triple(from, Long.MAX_VALUE, from)
         // Un día puntual: "el viernes no pago pasajes", "el 24 voy a gastar…", "mañana almuerzo en casa".
         val p = pointOf(c, now)
         if (p != null) return Triple(p, next(p), p)
@@ -247,7 +267,7 @@ object PlanParser {
     }
 
     /** Día [d] del mes nombrado (o de este mes / el siguiente si ya pasó). */
-    private fun dayOf(d: Int, month: String, now: Long, notBefore: Long? = null): Long? {
+    private fun dayOf(d: Int, month: String, now: Long, notBefore: Long? = null, allowPast: Boolean = false): Long? {
         if (d !in 1..31) return null
         val t0 = Dates.startOfDay(now)
         val mi = monthNames.indexOf(month)
@@ -255,8 +275,10 @@ object PlanParser {
         if (mi >= 0) c.set(Calendar.MONTH, mi)
         c.set(Calendar.DAY_OF_MONTH, 1)
         c.set(Calendar.DAY_OF_MONTH, d.coerceAtMost(c.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        if (allowPast) return Dates.startOfDay(c.timeInMillis)
         val floor = notBefore ?: t0
-        if (c.timeInMillis < floor) {
+        var guard = 0
+        while (c.timeInMillis < floor && guard++ < 24) {
             if (mi >= 0) c.add(Calendar.YEAR, 1) else {
                 c.set(Calendar.DAY_OF_MONTH, 1); c.add(Calendar.MONTH, 1)
                 c.set(Calendar.DAY_OF_MONTH, d.coerceAtMost(c.getActualMaximum(Calendar.DAY_OF_MONTH)))

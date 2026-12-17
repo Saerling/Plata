@@ -220,18 +220,25 @@ object Market {
     /** Fin del reparto: el próximo pago que dijiste (si viene) o el corte del ciclo. */
     fun endOf(adjusts: List<Adjust>, cycleEnd: Long, now: Long): Long {
         val t0 = Dates.startOfDay(now)
-        val pay = adjusts.filter { it.kind == AdjKind.PAYDAY && it.from > t0 }.minOfOrNull { it.from }
+        // Una fecha de pago a más de dos meses no tiene sentido para repartir lo de este ciclo.
+        val pay = adjusts.filter { it.kind == AdjKind.PAYDAY && it.from > t0 && it.from <= t0 + 62 * Dates.DAY }.minOfOrNull { it.from }
         return pay ?: cycleEnd
     }
 
-    /** Lo que aún cuenta: quita lo vencido (ventanas que ya pasaron, pagos o reservas de días anteriores). */
+    /**
+     * Lo que aún cuenta: quita lo vencido. Lo dicho "hasta el próximo pago" (sin fecha) vence cuando pasa el pago o el corte
+     * que había al decirlo ([Adjust.anchor]), salvo que siga habiendo una fecha de pago por delante.
+     */
     fun live(adjusts: List<Adjust>, now: Long): List<Adjust> {
         val t0 = Dates.startOfDay(now)
+        val payAhead = adjusts.any { it.kind == AdjKind.PAYDAY && it.from > t0 }
+        fun open(a: Adjust) = payAhead || a.anchor > t0
         return adjusts.filter {
             when (it.kind) {
                 AdjKind.PAYDAY -> it.from > t0
-                AdjKind.RESERVE -> it.from == 0L || it.from >= t0
-                else -> it.until > t0
+                AdjKind.RESERVE -> if (it.from == 0L) open(it) else it.from >= t0
+                AdjKind.SKIP -> if (it.until == Long.MAX_VALUE) open(it) else it.until > t0
+                else -> if (it.until == Long.MAX_VALUE) open(it) else it.until > t0
             }
         }
     }
@@ -279,11 +286,13 @@ object Market {
         val skips = adj.filter { it.kind == AdjKind.SKIP }
         var fixed = 0L
         val partial = HashMap<Adjust, Long>()
+        val usedSkip = HashSet<Adjust>()
         for (due in dues.sortedBy { it.ts }) {
             if (due.ts >= end) continue
-            val sk = skips.firstOrNull { (it.until == Long.MAX_VALUE || due.ts < it.until) && sameThing(it.label, due.name) }
+            val sk = skips.firstOrNull { (it.until == Long.MAX_VALUE || due.ts < it.until) && sameThing(it.label, due.name) && (it.amount > 0 || it !in usedSkip) }
             if (sk == null) { fixed += due.amount; continue }
-            if (sk.amount <= 0) { skipped += due.amount; continue }
+            // "Ya pagué el arriendo" quita solo el próximo cobro, no los de más adelante.
+            if (sk.amount <= 0) { usedSkip += sk; skipped += due.amount; continue }
             // "ya pagué 300k del arriendo": solo se descuenta esa parte una vez.
             val usedPart = partial[sk] ?: 0
             val cut = min(due.amount, max(0, sk.amount - usedPart))
@@ -292,8 +301,9 @@ object Market {
         }
         val reserves = adj.filter { it.kind == AdjKind.RESERVE && (it.from == 0L || it.from < end) }
         val todayRes = reserves.filter { it.from == t0 }.sumOf { it.amount }
+        // Lo apartado para hoy sigue en lo fijo (money ya suma de vuelta lo gastado hoy); solo no se descuenta dos veces del cupo de hoy.
         val reservedToday = min(todayRes, spentToday)
-        val reserved = reserves.sumOf { it.amount } - reservedToday
+        val reserved = reserves.sumOf { it.amount }
         fixed += reserved
         val afterNeeds = money - fixed - transport - foodTotal
         val buffer = max(0, min(afterNeeds, money * bufferPct / 100))
@@ -303,7 +313,7 @@ object Market {
             free < money / 20 -> Verdict.TIGHT
             else -> Verdict.OK
         }
-        val pay = adj.filter { it.kind == AdjKind.PAYDAY }.minByOrNull { it.from }
+        val pay = adj.firstOrNull { it.kind == AdjKind.PAYDAY && it.from == end }
         return Survival(money, d, fixed, transport, foodTotal, buffer, free, verdict, spentToday, known, end, reserved,
             todayFood, todayTransport, reservedToday, skipped, pay?.from ?: 0, pay?.amount ?: 0, adj)
     }
@@ -368,15 +378,20 @@ enum class AdjKind { PAYDAY, NO_TRANSPORT, MEAL_HOME, MEAL_FREE, MEAL_OUT, SKIP,
  * Un cambio: [from] inicio del día en que empieza (0 = sin fecha), [until] fin exclusivo (Long.MAX_VALUE = hasta el próximo pago).
  * PAYDAY y RESERVE usan [from] como su fecha. [meal]: 1 desayuno, 2 almuerzo, 4 comida.
  */
-data class Adjust(val kind: AdjKind, val from: Long = 0, val until: Long = Long.MAX_VALUE, val amount: Long = 0, val meal: Int = 0, val label: String = "") {
-    fun encode(): String = listOf(kind.name, from, until, amount, meal, label.replace(Regex("[|\\n]"), " ").trim()).joinToString("|")
+data class Adjust(
+    val kind: AdjKind, val from: Long = 0, val until: Long = Long.MAX_VALUE, val amount: Long = 0, val meal: Int = 0, val label: String = "",
+    /** El pago o corte que había cuando lo dijiste: lo dicho sin fecha vence ahí. */
+    val anchor: Long = 0,
+) {
+    fun encode(): String = listOf(kind.name, from, until, amount, meal, anchor, label.replace(Regex("[|\\r\\n]"), " ").trim()).joinToString("|")
 
     companion object {
         fun decode(line: String): Adjust? {
             val p = line.split('|')
-            if (p.size < 6) return null
+            if (p.size < 7) return null
             val k = AdjKind.entries.firstOrNull { it.name == p[0] } ?: return null
-            return Adjust(k, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: 0, p[4].toIntOrNull() ?: 0, p.drop(5).joinToString(" "))
+            return Adjust(k, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: 0, p[4].toIntOrNull() ?: 0,
+                p.drop(6).joinToString(" "), p[5].toLongOrNull() ?: 0)
         }
         fun encodeAll(l: List<Adjust>) = l.joinToString("\n") { it.encode() }
         fun decodeAll(s: String) = s.split('\n').filter { it.isNotBlank() }.mapNotNull { decode(it) }

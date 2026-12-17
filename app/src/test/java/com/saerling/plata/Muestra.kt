@@ -63,7 +63,7 @@ object Muestra {
             settings = base.settings.copy(adjusts = listOf(
                 Adjust(AdjKind.PAYDAY, t0 + 12 * d, Long.MAX_VALUE, 1_200_000),
                 Adjust(AdjKind.NO_TRANSPORT, t0, t0 + 5 * d),
-                Adjust(AdjKind.SKIP, 0, Long.MAX_VALUE, 0, 0, "Internet Claro"),
+                Adjust(AdjKind.SKIP, 0, Long.MAX_VALUE, 0, 0, "Internet Claro", t0 + 12 * d),
                 Adjust(AdjKind.RESERVE, t0 + 6 * d, Long.MAX_VALUE, 150_000, 0, "regalos de navidad"),
             )),
         )
