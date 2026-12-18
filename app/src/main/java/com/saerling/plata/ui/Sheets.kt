@@ -123,7 +123,7 @@ private fun SmartAdd(s: Snapshot, a: Actions, initial: String, onDone: () -> Uni
         else QuickParser.parse(text)
         (listOfNotNull(photo) + fromText).map { it.copy(category = it.category ?: a.guess(it.text, it.kind)) }
     }
-    Text("Escribe o pega varios a la vez", style = T.h2, color = p.ink)
+    Text("Escribe o pega varios a la vez", style = T.sheet, color = p.ink)
     Spacer(Modifier.height(4.dp))
     Text("Un movimiento por línea o separados por comas. Entiendo «18k», «2,5M», «ayer», «el lunes» y «+» para ingresos.", style = T.small, color = p.muted)
     Spacer(Modifier.height(12.dp))
@@ -136,7 +136,7 @@ private fun SmartAdd(s: Snapshot, a: Actions, initial: String, onDone: () -> Uni
     }
     if (drafts.isNotEmpty()) {
         Spacer(Modifier.height(18.dp))
-        Text("Así lo entendí", style = T.label, color = p.muted)
+        Text("ASÍ LO ENTENDÍ", style = T.mono, color = p.label)
         Spacer(Modifier.height(6.dp))
         Panel(Modifier.fillMaxWidth(), pad = 8.dp) {
             Column {
@@ -190,13 +190,13 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, onDone: () -> Uni
     Spacer(Modifier.height(8.dp))
     Field(merchant, { merchant = it }, if (kind == Kind.INCOME) "¿De dónde vino?" else "¿Dónde o en qué?")
     Spacer(Modifier.height(16.dp))
-    Text("Categoría", style = T.label, color = p.muted)
+    Text("CATEGORÍA", style = T.mono, color = p.label)
     Spacer(Modifier.height(8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         s.cats.filter { it.kind == kind }.forEach { c -> Chip(c.name, c.name == effectiveCat, { cat = c.name }, c.emoji) }
     }
     Spacer(Modifier.height(16.dp))
-    Text("Fecha", style = T.label, color = p.muted)
+    Text("FECHA", style = T.mono, color = p.label)
     Spacer(Modifier.height(8.dp))
     val today = Dates.startOfDay(System.currentTimeMillis())
     val day = Dates.startOfDay(ts)
@@ -209,7 +209,7 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, onDone: () -> Uni
     Field(note, { note = it }, "Nota (opcional)")
     if (initial?.raw?.isNotBlank() == true) {
         Spacer(Modifier.height(12.dp))
-        Text("Aviso del banco", style = T.label, color = p.muted)
+        Text("AVISO DEL BANCO", style = T.mono, color = p.label)
         Spacer(Modifier.height(4.dp))
         Text(initial.raw, style = T.small, color = p.muted, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(p.surface2).padding(12.dp).heightIn(max = 120.dp))
     }
@@ -248,7 +248,7 @@ fun FundSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Fondo de emergencia", style = T.h2, color = p.ink)
+                Text("Fondo de emergencia", style = T.sheet, color = p.ink)
                 Text("Para imprevistos: salud, un daño, quedarte sin ingresos.", style = T.small, color = p.muted)
             }
         }
@@ -290,7 +290,7 @@ fun FundSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Apartar solo de cada ingreso", style = T.label, color = p.muted)
+        Text("APARTAR SOLO DE CADA INGRESO", style = T.mono, color = p.label)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0, 5, 10, 15, 20).forEach { pct -> Chip(if (pct == 0) "No" else "$pct %", s.settings.fundPct == pct, { a.settings { it.copy(fundPct = pct) } }) }
@@ -299,7 +299,7 @@ fun FundSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
         Text("Cuando confirmes un ingreso, Plata suma ese porcentaje al fondo.", style = T.small, color = p.faint)
         if (s.fund.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
-            Text("Historial", style = T.label, color = p.muted)
+            Text("HISTORIAL", style = T.mono, color = p.label)
             Spacer(Modifier.height(4.dp))
             s.fund.take(15).forEach { m ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -328,7 +328,7 @@ fun SimulateSheet(s: Snapshot, a: Actions, onDismiss: () -> Unit) {
     val after = remember(s, v) { com.saerling.plata.data.Stats.survival(s, v) }
     val hide = LocalHide.current
     Sheet(onDismiss) {
-        Text("¿Y si gasto…?", style = T.h2, color = p.ink)
+        Text("¿Y si gasto…?", style = T.sheet, color = p.ink)
         Text("Escribe el monto y te digo cómo queda el resto del mes, poniendo primero lo necesario.", style = T.small, color = p.muted)
         Spacer(Modifier.height(14.dp))
         Field(amount, { n -> amount = n.filter { it.isDigit() }.take(12) }, "$0", number = true, style = T.big)

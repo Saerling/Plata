@@ -69,7 +69,10 @@ object T {
     /** Cifras con dígitos de ancho fijo: los montos no "bailan" al cambiar. */
     val hero = TextStyle(fontFamily = Geist, fontSize = 42.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.045).em, fontFeatureSettings = "tnum")
     val big = TextStyle(fontFamily = Geist, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
-    val title = TextStyle(fontFamily = Geist, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+    /** Títulos de pantalla en Instrument Serif. */
+    val title = TextStyle(fontFamily = Serif, fontSize = 34.sp, lineHeight = 38.sp)
+    /** Títulos de hojas y diálogos. */
+    val sheet = TextStyle(fontFamily = Serif, fontSize = 26.sp, lineHeight = 30.sp)
     val h2 = TextStyle(fontFamily = Geist, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
     val body = TextStyle(fontFamily = Geist, fontSize = 15.sp, letterSpacing = 0.sp)
     val bodyM = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium)

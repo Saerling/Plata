@@ -73,7 +73,7 @@ fun Search(s: Snapshot, onOpen: (Tx) -> Unit) {
                     Group("Estado", listOf("Todos", "Confirmados", "Pendientes"), state) { state = it }
                     Group("Tipo", listOf("Todos", "Gastos", "Ingresos"), type) { type = it }
                     Group("Recurrentes", listOf("Todos", "Solo recurrentes", "No recurrentes"), rec) { rec = it }
-                    Text("Categorías", style = T.label, color = p.muted)
+                    Text("CATEGORÍAS", style = T.mono, color = p.label)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         s.cats.forEach { c ->
                             val n = s.txs.count { it.category == c.name }

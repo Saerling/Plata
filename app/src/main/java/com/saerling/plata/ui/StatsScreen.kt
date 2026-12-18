@@ -134,7 +134,7 @@ fun StatsScreen(s: Snapshot) {
             Panel(Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🐜", style = T.title)
+                        Text("🐜", style = T.h2.copy(fontSize = androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp)))
                         Spacer(Modifier.width(12.dp))
                         Column {
                             MoneyText(ants.sumOf { it.amount }, T.big)

@@ -187,7 +187,7 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text("Con esto cocinas", style = T.label, color = p.muted)
+                    Text("CON ESTO COCINAS", style = T.mono, color = p.label)
                     (shop.menu + listOfNotNull(shop.breakfast)).forEach { rc ->
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                             Text(rc.r.emoji, style = T.h2)
@@ -245,7 +245,7 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
 fun AmountDialog(title: String, hint: String, initial: Long, allowNegative: Boolean = false, onDismiss: () -> Unit, extra: @Composable () -> Unit = {}, onSave: (Long) -> Unit) {
     val p = P
     var v by remember { mutableStateOf(if (initial > 0) initial.toString() else "") }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = p.bg, title = { Text(title, style = T.h2, color = p.ink) },
+    AlertDialog(onDismissRequest = onDismiss, containerColor = p.bg, title = { Text(title, style = T.sheet, color = p.ink) },
         text = {
             Column {
                 Text(hint, style = T.small, color = p.muted)
@@ -270,7 +270,7 @@ private fun RecurringDialog(s: Snapshot, r: Recurring, a: Actions, onClose: () -
     var cat by remember { mutableStateOf(r.category) }
     var auto by remember { mutableStateOf(r.autoAdd) }
     var days by remember { mutableStateOf(((r.next - Dates.startOfDay(System.currentTimeMillis())) / Dates.DAY).coerceAtLeast(0).toString()) }
-    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (r.id == 0L) "Nuevo pago programado" else r.name, style = T.h2, color = p.ink) },
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (r.id == 0L) "Nuevo pago programado" else r.name, style = T.sheet, color = p.ink, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         text = {
             Column {
                 Segmented(listOf("Gasto", "Ingreso"), kind.ordinal) { kind = Kind.entries[it] }
@@ -320,7 +320,7 @@ private fun GoalDialog(g: Goal, a: Actions, onClose: () -> Unit) {
     var emoji by remember { mutableStateOf(g.emoji) }
     var target by remember { mutableStateOf(if (g.target > 0) g.target.toString() else "") }
     var months by remember { mutableStateOf(if (g.deadline > 0) ((g.deadline - System.currentTimeMillis()) / (30 * Dates.DAY)).coerceAtLeast(1).toString() else "") }
-    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (g.id == 0L) "Nueva meta" else g.name, style = T.h2, color = p.ink) },
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text(if (g.id == 0L) "Nueva meta" else g.name, style = T.sheet, color = p.ink, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -359,7 +359,7 @@ private fun PricesDialog(s: Snapshot, a: Actions, onClose: () -> Unit) {
     val p = P
     val list = remember(s.settings.prices) { com.saerling.plata.data.Market.priced(s.settings.prices) }
     val edits = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
-    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Precios de tu tienda", style = T.h2, color = p.ink) },
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Precios de tu tienda", style = T.sheet, color = p.ink) },
         text = {
             LazyColumn(Modifier.height(420.dp)) {
                 items(list, key = { it.id }) { i ->

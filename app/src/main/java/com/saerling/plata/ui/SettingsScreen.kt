@@ -181,7 +181,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
     when (dialog) {
         "budget" -> AmountDialog("Presupuesto por ciclo", "Déjalo en 0 para calcularlo con tus ingresos.", st.budget, onDismiss = { dialog = null }) { v -> a.settings { it.copy(budget = v) }; dialog = null }
         "wipe" -> AlertDialog(onDismissRequest = { dialog = null }, containerColor = p.bg,
-            title = { Text("¿Borrar todo?", style = T.h2, color = p.ink) },
+            title = { Text("¿Borrar todo?", style = T.sheet, color = p.ink) },
             text = { Text("Se eliminan tus movimientos, programados y metas de este teléfono. No se puede deshacer; exporta una copia antes si la quieres.", style = T.body, color = p.muted) },
             confirmButton = { TextButton({ a.wipe(); dialog = null }) { Text("Borrar", color = p.expense) } },
             dismissButton = { TextButton({ dialog = null }) { Text("Cancelar", color = p.muted) } })
@@ -197,7 +197,7 @@ private fun CategoryDialog(a: Actions, onClose: () -> Unit) {
     var kind by remember { mutableStateOf(Kind.EXPENSE) }
     val colors = listOf(0xFFE07A5F, 0xFF81B29A, 0xFF6D9DC5, 0xFF9C89B8, 0xFFD4A373, 0xFFE5989B, 0xFF52796F, 0xFFADB5BD)
     var color by remember { mutableStateOf(colors[0]) }
-    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Nueva categoría", style = T.h2, color = p.ink) },
+    AlertDialog(onDismissRequest = onClose, containerColor = p.bg, title = { Text("Nueva categoría", style = T.sheet, color = p.ink) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Segmented(listOf("Gasto", "Ingreso"), kind.ordinal) { kind = Kind.entries[it] }

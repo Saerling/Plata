@@ -28,7 +28,7 @@ fun Onboarding(s: Snapshot, a: Actions) {
         Spacer(Modifier.height(40.dp))
         Logo(56.dp)
         Spacer(Modifier.height(28.dp))
-        Text("Tus gastos se anotan solos.", style = T.hero.copy(fontSize = T.title.fontSize * 1.3f), color = p.ink)
+        Text("Tus gastos se anotan solos.", style = T.title, color = p.ink)
         Spacer(Modifier.height(12.dp))
         Text("Pagas con Bancolombia, Nequi o tu tarjeta, llega el aviso del banco y Plata lo registra con su categoría. Sin claves, sin conectar tu cuenta, sin internet.", style = T.body, color = p.muted)
         Spacer(Modifier.height(30.dp))

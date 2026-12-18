@@ -78,8 +78,8 @@ fun Panel(modifier: Modifier = Modifier, pad: Dp = 18.dp, onClick: (() -> Unit)?
 
 @Composable
 fun SectionTitle(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = T.h2, color = P.ink, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text.uppercase(), style = T.mono, color = P.label, modifier = Modifier.weight(1f))
         if (action != null) Text(action, style = T.small, color = P.accent, modifier = Modifier.clip(CircleShape).clickable { onAction?.invoke() }.padding(6.dp))
     }
 }
