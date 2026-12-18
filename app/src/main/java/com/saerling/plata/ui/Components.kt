@@ -187,3 +187,23 @@ fun RowScope.Stat(label: String, value: Long, color: Color, icon: ImageVector) {
         }
     }
 }
+
+/** Los movimientos de un día en una tarjeta: fecha en mono arriba con el neto del día, filas separadas por líneas finas. */
+@Composable
+fun DayCard(day: Long, list: List<Tx>, s: com.saerling.plata.data.Snapshot, modifier: Modifier = Modifier, onOpen: (Tx) -> Unit) {
+    val p = P
+    Column(modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(Dates.dayLabel(day).uppercase(), style = T.mono, color = p.label, modifier = Modifier.weight(1f))
+            Text(money(list.filter { !it.pending }.sumOf { it.signed }, LocalHide.current, true), style = T.mono, color = p.muted)
+        }
+        Panel(Modifier.fillMaxWidth(), pad = 4.dp) {
+            Column {
+                list.forEachIndexed { i, t ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 60.dp, end = 10.dp).height(1.dp).background(p.line))
+                    Box(Modifier.padding(horizontal = 6.dp)) { TxRow(t, s.cat(t.category)) { onOpen(t) } }
+                }
+            }
+        }
+    }
+}

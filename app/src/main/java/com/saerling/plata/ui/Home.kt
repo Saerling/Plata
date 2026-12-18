@@ -135,16 +135,7 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
         }
         item(key = "mov-h") { SectionTitle("Movimientos", "Ver todo") { onTab(Tab.SEARCH) } }
         if (recent.isEmpty()) item(key = "empty") { EmptyHint { onOverlay(Overlay.Add()) } }
-        recent.forEach { (day, list) ->
-            item(key = "d$day") {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 2.dp)) {
-                    Text(Dates.dayLabel(day).uppercase(), style = T.label.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.08f, androidx.compose.ui.unit.TextUnitType.Em)), color = p.faint, modifier = Modifier.weight(1f))
-                    val net = list.sumOf { it.signed }
-                    Text(money(net, LocalHide.current, true), style = T.label, color = p.faint)
-                }
-            }
-            items(list, key = { it.id }) { t -> Box(Modifier.animateItem()) { TxRow(t, s.cat(t.category)) { onOverlay(Overlay.Edit(t)) } } }
-        }
+        items(recent, key = { "d" + it.first }) { (day, list) -> DayCard(day, list, s, Modifier.animateItem()) { onOverlay(Overlay.Edit(it)) } }
     }
 }
 

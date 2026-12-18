@@ -2,6 +2,9 @@
 
 package com.saerling.plata.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,18 +61,21 @@ fun Search(s: Snapshot, onOpen: (Tx) -> Unit) {
                     t.account.lowercase().contains(ql) || t.amount.toString().contains(ql.filter { it.isDigit() }.ifEmpty { "\u0000" }))
         }
     }
+    val byDay = remember(results) { results.groupBy { Dates.startOfDay(it.ts) }.toList() }
     val active = listOf(period != 0, state != 0, type != 0, rec != 0, cats.isNotEmpty()).count { it }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
         item { Box(Modifier.statusBarsPadding()) { ScreenHeader("Buscar") { IconBtn(Icons.Rounded.Tune, "Filtros", tint = if (active > 0) p.accent else p.ink) { showFilters = !showFilters } } } }
         item {
             Field(q, { q = it }, "Comercio, categoría, banco o monto")
-            Spacer(Modifier.height(10.dp))
+            Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Este ciclo", "Anterior", "Todo").forEachIndexed { i, l -> Chip(l, period == i, { period = i }) }
+            }
         }
         if (showFilters) item {
             Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Group("Periodo", listOf("Este periodo", "Periodo anterior", "Todo"), period) { period = it }
+                    Group("Periodo", listOf("Este ciclo", "Ciclo anterior", "Todo"), period) { period = it }
                     Group("Estado", listOf("Todos", "Confirmados", "Pendientes"), state) { state = it }
                     Group("Tipo", listOf("Todos", "Gastos", "Ingresos"), type) { type = it }
                     Group("Recurrentes", listOf("Todos", "Solo recurrentes", "No recurrentes"), rec) { rec = it }
@@ -87,13 +93,38 @@ fun Search(s: Snapshot, onOpen: (Tx) -> Unit) {
             }
         }
         item {
-            Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${results.size} movimientos", style = T.small, color = p.muted, modifier = Modifier.weight(1f))
-                Text("Neto ", style = T.small, color = p.muted)
-                MoneyText(results.filter { !it.pending }.sumOf { it.signed }, T.small, p.ink, sign = true)
+            // Resumen de lo que muestra la búsqueda: gastos, ingresos y neto, con la proporción en una barra.
+            val done = results.filter { !it.pending }
+            val out = done.filter { it.kind == Kind.EXPENSE }.sumOf { it.amount }
+            val inc = done.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
+            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${results.size} ${if (results.size == 1) "MOVIMIENTO" else "MOVIMIENTOS"}", style = T.mono, color = p.label, modifier = Modifier.weight(1f))
+                        Text("NETO ", style = T.mono, color = p.muted)
+                        MoneyText(inc - out, T.num, if (inc >= out) p.accent else p.ink, sign = true)
+                    }
+                    if (out + inc > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (out > 0) Box(Modifier.weight(out.toFloat()).fillMaxSize().background(p.ink))
+                            if (inc > 0) Box(Modifier.weight(inc.toFloat()).fillMaxSize().background(p.accent))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            Text("Gastos ", style = T.small, color = p.muted); MoneyText(out, T.small, p.ink)
+                            Spacer(Modifier.weight(1f))
+                            Text("Ingresos ", style = T.small, color = p.muted); MoneyText(inc, T.small, p.accent)
+                        }
+                    }
+                }
             }
         }
-        items(results, key = { it.id }) { t -> Box(Modifier.animateItem()) { TxRow(t, s.cat(t.category)) { onOpen(t) } } }
+        if (results.isEmpty()) item {
+            Text(if (q.isBlank() && active == 0) "Aún no hay movimientos en este periodo." else if (q.isBlank()) "Nada coincide con estos filtros. Prueba quitando alguno." else "Nada coincide con «${q.trim()}». Prueba con otra palabra o quita filtros.",
+                style = T.small, color = p.muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 18.dp))
+        }
+        items(byDay, key = { "d" + it.first }) { (day, list) -> DayCard(day, list, s, Modifier.animateItem()) { onOpen(it) } }
     }
 }
 

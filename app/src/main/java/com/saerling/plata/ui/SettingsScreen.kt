@@ -59,8 +59,21 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                 IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, "Volver") { if (name != st.name) a.settings { it.copy(name = name.trim()) }; onClose() }
                 Text("Ajustes", style = T.title, color = p.ink, modifier = Modifier.padding(start = 6.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            Field(name, { name = it }, "¿Cómo te llamo?")
+            Spacer(Modifier.height(14.dp))
+            // Perfil: inicial grande, nombre y la promesa de privacidad a la vista.
+            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(p.ink), contentAlignment = Alignment.Center) {
+                        Text(name.trim().take(1).uppercase().ifBlank { "P" }, style = T.sheet, color = p.bg)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Field(name, { name = it }, "¿Cómo te llamo?")
+                        Spacer(Modifier.height(6.dp))
+                        Text("TUS DATOS SE QUEDAN EN ESTE TELÉFONO", style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.muted)
+                    }
+                }
+            }
         }
         item { SectionTitle("Detección automática") }
         item {

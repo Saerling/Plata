@@ -74,24 +74,27 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
         item {
             Spacer(Modifier.height(8.dp))
             Panel(Modifier.fillMaxWidth().appear(0), onClick = { edit = PlanEdit.Budget }) {
-                Column {
-                    Text("Presupuesto del ciclo", style = T.small, color = p.muted)
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BudgetRing(sum.usedPct, Modifier.size(104.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("PRESUPUESTO DEL CICLO", style = T.mono, color = p.label)
+                        Spacer(Modifier.height(4.dp))
                         MoneyText(sum.expense, T.big)
-                        Text("  de ${money(sum.budget, LocalHide.current)}", style = T.body, color = p.muted)
+                        Text("de ${money(sum.budget, LocalHide.current)}", style = T.small, color = p.muted)
+                        Spacer(Modifier.height(6.dp))
+                        val leftB = sum.budget - sum.expense
+                        Text(if (sum.budget <= 0) "Sin presupuesto todavía" else if (leftB >= 0) "Te quedan ${money(leftB, LocalHide.current)}" else "${money(-leftB, LocalHide.current)} por encima",
+                            style = T.small, color = if (leftB < 0) p.expense else p.ink)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Bar(sum.usedPct, if (sum.usedPct >= 1f) p.expense else if (sum.usedPct >= 0.8f) p.warn else p.accent, 8.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        if (s.settings.budget > 0) "Fijo en ${money(s.settings.budget, LocalHide.current)} · toca para cambiarlo"
-                        else if (sum.budget > 0) "Calculado con tus ingresos o topes por categoría · toca para fijarlo"
-                        else "Toca para fijar cuánto quieres gastar por ciclo",
-                        style = T.small, color = p.faint,
-                    )
                 }
             }
+            Text(
+                if (s.settings.budget > 0) "Fijo en ${money(s.settings.budget, LocalHide.current)} · toca para cambiarlo"
+                else if (sum.budget > 0) "Calculado con tus ingresos o topes por categoría · toca para fijarlo"
+                else "Toca para fijar cuánto quieres gastar por ciclo",
+                style = T.small, color = p.muted, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { edit = PlanEdit.Budget }.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+            )
         }
         item {
             SectionTitle("Hasta el próximo pago")
@@ -113,20 +116,27 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
                 }
             }
         }
-        item { SectionTitle("Topes por categoría") }
-        items(s.cats.filter { it.kind == Kind.EXPENSE && (it.budget > 0 || (spentBy[it.name] ?: 0) > 0) }, key = { "c" + it.name }) { c ->
-            val spent = spentBy[c.name] ?: 0
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Cat(c) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CatDot(c, 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row {
-                        Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f))
-                        Text(money(spent, LocalHide.current) + if (c.budget > 0) " / " + Money.short(c.budget) else "", style = T.small, color = p.muted)
+        item {
+            SectionTitle("Topes por categoría")
+            val withCap = s.cats.filter { it.kind == Kind.EXPENSE && (it.budget > 0 || (spentBy[it.name] ?: 0) > 0) }
+            if (withCap.isNotEmpty()) Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    withCap.forEachIndexed { i, c ->
+                        val spent = spentBy[c.name] ?: 0
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(p.line))
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Cat(c) }.padding(horizontal = 10.dp, vertical = 11.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(c.color)))
+                                Spacer(Modifier.width(8.dp))
+                                Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(money(spent, LocalHide.current), style = T.num, color = p.ink)
+                                Text(if (c.budget > 0) " / " + (if (LocalHide.current) "••••" else Money.short(c.budget)) else " · sin tope", style = T.small, color = p.muted)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            val pct = if (c.budget > 0) spent.toFloat() / c.budget else 0f
+                            CapBar(if (c.budget > 0) pct else 0f, if (pct >= 1f) p.expense else if (pct >= 0.8f) p.warn else androidx.compose.ui.graphics.Color(c.color), c.budget > 0, 5.dp)
+                        }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    val pct = if (c.budget > 0) spent.toFloat() / c.budget else 0f
-                    Bar(pct, if (pct >= 1f) p.expense else if (pct >= 0.8f) p.warn else androidx.compose.ui.graphics.Color(c.color), 5.dp)
                 }
             }
         }
@@ -152,16 +162,33 @@ fun Plan(s: Snapshot, a: Actions, onFund: () -> Unit = {}) {
             }
         }
         if (s.recurring.isEmpty()) item { Text("Arriendo, servicios, Netflix, el gym… Agrégalos y Plata los descuenta de lo que puedes gastar antes de que lleguen.", style = T.small, color = p.muted, modifier = Modifier.padding(4.dp)) }
-        items(s.recurring, key = { "r" + it.id }) { r ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Rec(r) }.padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CatDot(s.cat(r.category), 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(r.name, style = T.bodyM, color = if (r.active) p.ink else p.faint)
-                    val days = ((r.next - Dates.startOfDay(System.currentTimeMillis())) / Dates.DAY).toInt()
-                    Text("${r.period.label} · ${if (days <= 0) "hoy" else if (days == 1) "mañana" else "en $days días"} (${Dates.short(r.next)})", style = T.small, color = if (days <= 3) p.warn else p.muted)
+        if (s.recurring.isNotEmpty()) item {
+            val t0 = Dates.startOfDay(System.currentTimeMillis())
+            val ordered = remember(s.recurring) { s.recurring.sortedWith(compareBy({ !it.active }, { it.next })) }
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    ordered.forEachIndexed { i, r ->
+                        val days = ((Dates.startOfDay(r.next) - t0) / Dates.DAY).toInt()
+                        val c = java.util.Calendar.getInstance().apply { timeInMillis = r.next }
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { edit = PlanEdit.Rec(r) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            // Fecha como en un calendario: día grande, mes en mono.
+                            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("${c.get(java.util.Calendar.DAY_OF_MONTH)}", style = T.big.copy(fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                                    color = if (!r.active) p.faint else if (days <= 3) p.label else p.ink)
+                                Text(Dates.short(r.next).substringAfter(' ').uppercase(), style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.muted)
+                            }
+                            Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(34.dp).background(p.line))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.name, style = T.bodyM, color = if (r.active) p.ink else p.faint, maxLines = 1)
+                                Text("${r.period.label} · ${if (!r.active) "pausado" else if (days <= 0) "hoy" else if (days == 1) "mañana" else "en $days días"}",
+                                    style = T.small, color = if (r.active && days <= 3) p.warn else p.muted)
+                            }
+                            MoneyText(if (r.kind == Kind.INCOME) r.amount else -r.amount, T.num, if (r.kind == Kind.INCOME) p.accent else p.ink, sign = true)
+                        }
+                        if (i < ordered.size - 1) Box(Modifier.fillMaxWidth().padding(start = 64.dp, end = 10.dp).height(1.dp).background(p.line))
+                    }
                 }
-                MoneyText(if (r.kind == Kind.INCOME) r.amount else -r.amount, T.num, if (r.kind == Kind.INCOME) p.accent else p.ink, sign = true)
             }
         }
         item {
@@ -386,4 +413,25 @@ private fun PricesDialog(s: Snapshot, a: Actions, onClose: () -> Unit) {
                 TextButton(onClose) { Text("Cancelar", color = p.muted) }
             }
         })
+}
+
+/** Anillo del presupuesto: cuánto del ciclo ya se gastó, con el porcentaje en el centro. */
+@Composable
+private fun BudgetRing(pct: Float, modifier: Modifier) {
+    val p = P
+    val a by androidx.compose.animation.core.animateFloatAsState(pct.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900, easing = Smooth), label = "bring")
+    val color = when { pct >= 1f -> p.expense; pct >= 0.8f -> p.warn; else -> p.accent }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val sw = 9.dp.toPx()
+            val r = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw)
+            val o = androidx.compose.ui.geometry.Offset(sw / 2, sw / 2)
+            drawArc(p.surface2, 135f, 270f, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            if (a > 0f) drawArc(color, 135f, 270f * a, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${(pct * 100).toInt()}%", style = T.big, color = p.ink)
+            Text("USADO", style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.muted)
+        }
+    }
 }
