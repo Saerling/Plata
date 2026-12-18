@@ -25,6 +25,8 @@ data class Summary(
     val available: Long get() = income - expense - fundNet
 }
 
+data class AheadView(val pace: Pace?, val outlook: Outlook)
+
 data class Emergency(val balance: Long, val target: Long, val suggested: Long, val avgMonth: Long, val months: Float, val pct: Float)
 
 object Stats {
@@ -91,6 +93,21 @@ object Stats {
         val end = Market.endOf(st.adjusts, sum.end, now)
         return Market.planDays(money, now, end, dues(s, now, end), st.fare, st.trips, st.transportDays, st.bufferPct, st.food,
             st.adjusts, spentToday + spend, sum.income > 0 || sum.budget > 0)
+    }
+
+    /** Ritmo del mes, saldo hasta el pago y lo que viene, para el Inicio. */
+    fun ahead(s: Snapshot, v: Survival, now: Long = System.currentTimeMillis()): AheadView {
+        val sum = summary(s, now)
+        val t0 = Dates.startOfDay(now)
+        val end = if (v.end > 0) v.end else sum.end
+        val until = maxOf(end + Dates.DAY, t0 + 12 * Dates.DAY)
+        val cycle = inRange(s.txs, sum.start, sum.end)
+        val remaining = v.money - v.spentToday
+        val events = Ahead.events(dues(s, now, until), s.settings.adjusts, v.payday, v.paydayAmount, sum.end, now, until)
+        return AheadView(
+            Ahead.pace(cycle, sum.start, end, now, remaining, v.fixed, v.known, s.settings.adjusts),
+            Ahead.outlook(cycle, s.fund, sum.start, now, remaining, v, events),
+        )
     }
 
     /** Cada pago fijo o pendiente que cae antes de [end] (un semanal puede caer varias veces). */

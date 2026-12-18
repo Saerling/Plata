@@ -282,23 +282,9 @@ object Market {
             day = Dates.startOfDay(day + Dates.DAY + Dates.DAY / 4)
         }
         // Pagos fijos que faltan, menos los que dijiste que ya pagaste o que no pagas.
-        var skipped = 0L
-        val skips = adj.filter { it.kind == AdjKind.SKIP }
-        var fixed = 0L
-        val partial = HashMap<Adjust, Long>()
-        val usedSkip = HashSet<Adjust>()
-        for (due in dues.sortedBy { it.ts }) {
-            if (due.ts >= end) continue
-            val sk = skips.firstOrNull { (it.until == Long.MAX_VALUE || due.ts < it.until) && sameThing(it.label, due.name) && (it.amount > 0 || it !in usedSkip) }
-            if (sk == null) { fixed += due.amount; continue }
-            // "Ya pagué el arriendo" quita solo el próximo cobro, no los de más adelante.
-            if (sk.amount <= 0) { usedSkip += sk; skipped += due.amount; continue }
-            // "ya pagué 300k del arriendo": solo se descuenta esa parte una vez.
-            val usedPart = partial[sk] ?: 0
-            val cut = min(due.amount, max(0, sk.amount - usedPart))
-            partial[sk] = usedPart + cut
-            skipped += cut; fixed += due.amount - cut
-        }
+        val fixedDues = effectiveDues(dues, adj, end)
+        var fixed = fixedDues.sumOf { it.amount }
+        val skipped = dues.filter { it.ts < end }.sumOf { it.amount } - fixed
         val reserves = adj.filter { it.kind == AdjKind.RESERVE && (it.from == 0L || it.from < end) }
         val todayRes = reserves.filter { it.from == t0 }.sumOf { it.amount }
         // Lo apartado para hoy sigue en lo fijo (money ya suma de vuelta lo gastado hoy); solo no se descuenta dos veces del cupo de hoy.
@@ -316,6 +302,28 @@ object Market {
         val pay = adj.firstOrNull { it.kind == AdjKind.PAYDAY && it.from == end }
         return Survival(money, d, fixed, transport, foodTotal, buffer, free, verdict, spentToday, known, end, reserved,
             todayFood, todayTransport, reservedToday, skipped, pay?.from ?: 0, pay?.amount ?: 0, adj)
+    }
+
+    /**
+     * Los pagos fijos que faltan antes de [end], ya descontado lo que dijiste que pagaste o que no pagas.
+     * "Ya pagué el arriendo" quita solo el próximo cobro; "ya pagué 300k del arriendo" descuenta esa parte una sola vez.
+     */
+    fun effectiveDues(dues: List<Due>, adj: List<Adjust>, end: Long): List<Due> {
+        val skips = adj.filter { it.kind == AdjKind.SKIP }
+        val partial = HashMap<Adjust, Long>()
+        val usedSkip = HashSet<Adjust>()
+        val out = ArrayList<Due>()
+        for (due in dues.sortedBy { it.ts }) {
+            if (due.ts >= end) continue
+            val sk = skips.firstOrNull { (it.until == Long.MAX_VALUE || due.ts < it.until) && sameThing(it.label, due.name) && (it.amount > 0 || it !in usedSkip) }
+            if (sk == null) { out += due; continue }
+            if (sk.amount <= 0) { usedSkip += sk; continue }
+            val usedPart = partial[sk] ?: 0
+            val cut = min(due.amount, max(0, sk.amount - usedPart))
+            partial[sk] = usedPart + cut
+            if (due.amount - cut > 0) out += due.copy(amount = due.amount - cut)
+        }
+        return out
     }
 
     private val MEALS = setOf(AdjKind.MEAL_HOME, AdjKind.MEAL_FREE, AdjKind.MEAL_OUT)

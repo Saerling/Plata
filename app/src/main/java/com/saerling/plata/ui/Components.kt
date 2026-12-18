@@ -71,8 +71,7 @@ fun Modifier.press(onClick: () -> Unit): Modifier {
 @Composable
 fun Panel(modifier: Modifier = Modifier, pad: Dp = 18.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val p = P
-    var m = modifier.clip(RoundedCornerShape(24.dp)).background(p.surface)
-    if (!p.dark) m = m.border(1.dp, p.line, RoundedCornerShape(24.dp))
+    var m = modifier.clip(RoundedCornerShape(22.dp)).background(p.surface).border(1.dp, p.line, RoundedCornerShape(22.dp))
     if (onClick != null) m = m.press(onClick)
     Box(m.padding(pad)) { content() }
 }

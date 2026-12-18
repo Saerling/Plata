@@ -56,30 +56,46 @@ fun Home(s: Snapshot, a: Actions, onOverlay: (Overlay?) -> Unit, update: com.sae
     val emergency = remember(s.fund, s.txs, s.settings) { Stats.emergency(s) }
     val survival = remember(s) { Stats.survival(s) }
     val realFood = remember(s) { Stats.realFoodDay(s) }
-    val week = remember(s.txs) { Stats.daily(s, Dates.startOfDay(System.currentTimeMillis()) - 6 * Dates.DAY, Dates.startOfDay(System.currentTimeMillis()) + Dates.DAY) }
+    val ahead = remember(s, survival) { Stats.ahead(s, survival) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
         item(key = "head") {
-            Row(Modifier.statusBarsPadding().padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Logo()
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(greeting(s.settings.name), style = T.bodyM, color = p.ink)
-                    Text("Ciclo de ${Dates.monthName(sum.start).lowercase()} · ${sum.daysLeft} días al corte", style = T.small, color = p.muted)
-                }
+            Row(Modifier.statusBarsPadding().padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(dateLabel(), style = T.mono, color = p.label, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 IconBtn(if (s.settings.hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Ocultar montos") {
                     a.settings { it.copy(hideAmounts = !it.hideAmounts) }
                 }
                 IconBtn(Icons.Rounded.AutoAwesome, "Pregúntale a Plata") { onOverlay(Overlay.Ask()) }
-                Box(Modifier.size(36.dp).clip(CircleShape).background(p.accentSoft).clickable { onOverlay(Overlay.Settings) }, contentAlignment = Alignment.Center) {
-                    Text(s.settings.name.take(1).uppercase().ifBlank { "P" }, style = T.bodyM, color = p.accent)
+                Box(Modifier.size(36.dp).clip(CircleShape).background(p.surface2).clickable { onOverlay(Overlay.Settings) }, contentAlignment = Alignment.Center) {
+                    Text(s.settings.name.take(1).uppercase().ifBlank { "P" }, style = T.bodyM, color = p.ink)
                 }
             }
+            if (access) Fresh(s.txs, Modifier.padding(start = 4.dp, bottom = 4.dp))
         }
         item(key = "hero") {
-            Box(Modifier.appear(0)) { Hero(s, sum, emergency) { onOverlay(Overlay.Fund) } }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.appear(1)) { TodayCard(survival, week, realFood, onSimulate = { onOverlay(Overlay.Simulate) }, onAsk = { onOverlay(Overlay.Ask("¿Cuánto puedo gastar hoy y en qué?")) }) }
+            Box(Modifier.appear(0)) { TodayHero(survival, sum.end) }
+        }
+        if (ahead.pace != null) item(key = "pace") {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.appear(1)) { PaceCard(ahead.pace) }
+        }
+        item(key = "split") {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.appear(2)) {
+                SplitToday(survival, realFood, onSimulate = { onOverlay(Overlay.Simulate) }, onAsk = { onOverlay(Overlay.Ask("¿Cuánto puedo gastar hoy y en qué?")) })
+            }
+        }
+        if (survival.known && ahead.outlook.past.size + ahead.outlook.future.size > 2) item(key = "line") {
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.appear(3)) { OutlookCard(ahead.outlook, survival.payday > 0) }
+        }
+        if (survival.known) item(key = "soon") {
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.appear(4)) { Soon(ahead.outlook.events) { onTab(Tab.PLAN) } }
+        }
+        item(key = "fund") {
+            Spacer(Modifier.height(14.dp))
+            FundRow(emergency) { onOverlay(Overlay.Fund) }
         }
         if (update != null) item(key = "upd") {
             Spacer(Modifier.height(10.dp))
@@ -225,171 +241,5 @@ fun EmptyHint(onAdd: () -> Unit) {
         Box(Modifier.clip(CircleShape).border(1.dp, p.line, CircleShape).clickable(onClick = onAdd).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text("Agregar el primero", style = T.small, color = p.ink)
         }
-    }
-}
-
-
-/** Tarjeta principal: lo disponible del ciclo, su composición y el fondo de emergencia, en una sola pieza oscura. */
-@Composable
-fun Hero(s: Snapshot, sum: com.saerling.plata.data.Summary, e: com.saerling.plata.data.Emergency, onFund: () -> Unit) {
-    val p = P
-    val ink = if (p.dark) p.surface else androidx.compose.ui.graphics.Color(0xFF15171A)
-    val on = androidx.compose.ui.graphics.Color(0xFFF4F3EF)
-    val dim = on.copy(alpha = 0.56f)
-    val hide = LocalHide.current
-    val glow = androidx.compose.ui.graphics.Brush.radialGradient(
-        listOf(p.accent.copy(alpha = 0.34f), androidx.compose.ui.graphics.Color.Transparent),
-        center = androidx.compose.ui.geometry.Offset(900f, -80f), radius = 820f,
-    )
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(ink).background(glow)
-            .border(1.dp, on.copy(alpha = if (p.dark) 0.06f else 0f), RoundedCornerShape(28.dp)),
-    ) {
-        Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text("Disponible este ciclo", style = T.small, color = dim)
-                    Spacer(Modifier.height(6.dp))
-                    CountingMoney(sum.available, T.hero, on)
-                }
-                if (sum.budget > 0) Box(Modifier.padding(top = 2.dp)) { HeroRing(sum.usedPct, on) }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text("Ingresos", style = T.small, color = dim)
-                    Text(money(sum.income, hide), style = T.num, color = on)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Gastos", style = T.small, color = dim)
-                    Text(money(sum.expense, hide), style = T.num, color = on)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Al fondo", style = T.small, color = dim)
-                    Text(money(sum.fundNet, hide), style = T.num, color = on)
-                }
-            }
-            if (sum.byCat.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                // Composición del gasto: una barra segmentada con los colores de cada categoría.
-                Row(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val top = sum.byCat.take(6)
-                    val rest = sum.expense - top.sumOf { it.total }
-                    top.forEach { c -> Box(Modifier.weight(c.total.toFloat().coerceAtLeast(1f)).fillMaxSize().background(androidx.compose.ui.graphics.Color(c.cat.color))) }
-                    if (rest > 0) Box(Modifier.weight(rest.toFloat()).fillMaxSize().background(on.copy(alpha = 0.2f)))
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(sum.byCat.take(3).joinToString("  ·  ") { "${it.cat.emoji} ${it.cat.name}" }, style = T.small, color = dim, maxLines = 1)
-            }
-        }
-        // Fondo de emergencia: dentro del balance, separado por una línea fina.
-        Box(Modifier.fillMaxWidth().height(1.dp).background(on.copy(alpha = 0.08f)))
-        Row(Modifier.fillMaxWidth().clickable(onClick = onFund).padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(on.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Shield, null, tint = p.accent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Fondo de emergencia", style = T.small, color = dim)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(money(e.balance, hide), style = T.num.copy(fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp)), color = on)
-                    Text(
-                        if (e.balance <= 0) "  Empieza hoy" else "  " + String.format(java.util.Locale("es"), "%.1f", e.months) + " meses cubiertos",
-                        style = T.small, color = if (e.balance > 0) p.accent else dim,
-                    )
-                }
-                Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(on.copy(alpha = 0.1f))) {
-                    Box(Modifier.fillMaxWidth(e.pct.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(p.accent))
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = dim)
-        }
-    }
-}
-
-@Composable
-private fun HeroRing(pct: Float, on: androidx.compose.ui.graphics.Color) {
-    val p = P
-    val a by androidx.compose.animation.core.animateFloatAsState(pct.coerceIn(0f, 1f), androidx.compose.animation.core.tween(900, easing = Smooth), label = "hring")
-    val color = when { pct >= 1f -> p.expense; pct >= 0.8f -> p.warn; else -> p.accent }
-    Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.size(62.dp)) {
-            val sw = 6.dp.toPx()
-            val r = androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw)
-            val o = androidx.compose.ui.geometry.Offset(sw / 2, sw / 2)
-            drawArc(on.copy(alpha = 0.12f), -90f, 360f, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
-            drawArc(color, -90f, 360f * a, false, o, r, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${(pct * 100).toInt()}%", style = T.label, color = on)
-            Text("usado", style = T.label.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)), color = on.copy(alpha = 0.5f))
-        }
-    }
-}
-
-
-/** "Hoy puedes gastar": lo necesario primero (comida y pasajes) y lo libre aparte, dicho en una frase clara. */
-@Composable
-fun TodayCard(v: com.saerling.plata.data.Survival, week: LongArray, realFood: Long?, onSimulate: () -> Unit, onAsk: () -> Unit) {
-    val p = P
-    val hide = LocalHide.current
-    val tone = if (!v.known) p.faint else when (v.verdict) { com.saerling.plata.data.Verdict.OK -> p.accent; com.saerling.plata.data.Verdict.TIGHT -> p.warn; com.saerling.plata.data.Verdict.SHORT -> p.expense }
-    Panel(Modifier.fillMaxWidth()) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(tone))
-                Spacer(Modifier.width(8.dp))
-                Text("Hoy puedes gastar", style = T.small, color = p.muted, modifier = Modifier.weight(1f))
-                Text(if (v.payday > 0) "${v.daysLeft} días al pago" else "${v.daysLeft} días al corte", style = T.small, color = p.faint)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                CountingMoney(v.today, T.big.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)), p.ink, Modifier.weight(1f))
-                Bars(week.map { it.toFloat() }, p.faint, Modifier.size(84.dp, 30.dp), highlight = week.size - 1)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Part("🍲", "Comida", money(v.foodDay, hide), Modifier.weight(1f))
-                Part("🚌", "Pasajes", money(v.transportDay, hide), Modifier.weight(1f))
-                Part("✨", "Libre", money(v.freeDay, hide), Modifier.weight(1f))
-            }
-            if (realFood != null) {
-                Spacer(Modifier.height(6.dp))
-                Text("En el último mes gastaste ${money(realFood, hide)} al día en comida" + if (realFood > v.foodDay * 12 / 10) ", más que el plan." else ".", style = T.small, color = if (realFood > v.foodDay * 12 / 10) p.warn else p.faint)
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                if (!v.known) "Registra tu ingreso del mes o fija un presupuesto en Plan, y te digo cuánto puedes gastar en comida, pasajes y gustos."
-                else when (v.verdict) {
-                    com.saerling.plata.data.Verdict.OK -> "Lo necesario está cubierto ${com.saerling.plata.data.Asistente.until(v)}: ${money(v.fixed, hide)} ${if (v.reserved > 0) "de pagos fijos y lo que vas a gastar" else "de pagos fijos"}, comida, pasajes y ${money(v.buffer, hide)} para imprevistos."
-                    com.saerling.plata.data.Verdict.TIGHT -> "Vas justo: alcanza para comida, pasajes y pagos fijos, pero no para gustos hasta que entre plata."
-                    com.saerling.plata.data.Verdict.SHORT -> "No alcanza para lo básico: faltan ${money(v.shortfall, hide)}. Prioriza pagos fijos y mercado; cocina para varios días."
-                },
-                style = T.small, color = if (!v.known || v.verdict == com.saerling.plata.data.Verdict.OK) p.muted else tone,
-            )
-            val told = remember(v.adjusts) { v.adjusts.filter { it.kind != com.saerling.plata.data.AdjKind.PAYDAY }.map { com.saerling.plata.data.Market.describe(it) } }
-            if (told.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text("Contando: " + told.take(2).joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + if (told.size > 2) " y ${told.size - 2} más." else ".",
-                    style = T.small, color = p.faint, maxLines = 2)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("¿Y si gasto…?", Modifier.weight(1f), primary = false, onClick = onSimulate)
-                PillButton("Cómo rendirla", Modifier.weight(1f), primary = false, onClick = onAsk)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Part(emoji: String, label: String, value: String, modifier: Modifier) {
-    val p = P
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(p.surface2).padding(horizontal = 10.dp, vertical = 9.dp)) {
-        Text("$emoji $label", style = T.label, color = p.muted, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(value, style = T.num, color = p.ink, maxLines = 1)
     }
 }
