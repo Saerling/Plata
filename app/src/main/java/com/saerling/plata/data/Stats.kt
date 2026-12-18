@@ -56,7 +56,7 @@ object Stats {
             while (t < end && n < 40) { n++; t = Dates.next(t, r.period) }
             n * r.amount
         } +
-            s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
+            if (pending) s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
         val left = budget - expense - upcoming
         val today0 = Dates.startOfDay(now)
         val daysLeft = max(1, ((end - today0) / Dates.DAY).toInt())
@@ -103,7 +103,8 @@ object Stats {
         val until = maxOf(end + Dates.DAY, t0 + 12 * Dates.DAY)
         val cycle = inRange(s.txs, sum.start, sum.end)
         val remaining = v.money - v.spentToday
-        val events = Ahead.events(dues(s, now, until), s.settings.adjusts, v.payday, v.paydayAmount, sum.end, now, until)
+        // Lo que viene son los fijos; los movimientos por confirmar ya pasaron (igual cuentan en el plan, salen hoy).
+        val events = Ahead.events(dues(s, now, until, pending = false), s.settings.adjusts, v.payday, v.paydayAmount, sum.end, now, until)
         return AheadView(
             Ahead.pace(cycle, sum.start, end, now, remaining, v.fixed, v.known, s.settings.adjusts),
             Ahead.outlook(cycle, s.fund, sum.start, now, remaining, v, events),
@@ -111,7 +112,7 @@ object Stats {
     }
 
     /** Cada pago fijo o pendiente que cae antes de [end] (un semanal puede caer varias veces). */
-    fun dues(s: Snapshot, now: Long, end: Long): List<Due> {
+    fun dues(s: Snapshot, now: Long, end: Long, pending: Boolean = true): List<Due> {
         val out = ArrayList<Due>()
         for (r in s.recurring) if (r.active && r.kind == Kind.EXPENSE) {
             var t = r.next; var guard = 0
@@ -119,7 +120,7 @@ object Stats {
             var n = 0
             while (t < end && n++ < 40) { out += Due(t, r.amount, r.name); t = Dates.next(t, r.period) }
         }
-        s.pending.filter { it.kind == Kind.EXPENSE && it.ts >= Dates.cycleStart(now, s.settings.cycleDay) && it.ts < end }.forEach { out += Due(it.ts, it.amount, it.merchant.ifBlank { it.category }) }
+        if (pending) s.pending.filter { it.kind == Kind.EXPENSE && it.ts >= Dates.cycleStart(now, s.settings.cycleDay) && it.ts < end }.forEach { out += Due(it.ts, it.amount, it.merchant.ifBlank { it.category }) }
         return out
     }
 
