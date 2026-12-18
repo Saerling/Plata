@@ -56,7 +56,7 @@ object Stats {
             while (t < end && n < 40) { n++; t = Dates.next(t, r.period) }
             n * r.amount
         } +
-            if (pending) s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
+            s.pending.filter { it.kind == Kind.EXPENSE && it.ts in start until end }.sumOf { it.amount }
         val left = budget - expense - upcoming
         val today0 = Dates.startOfDay(now)
         val daysLeft = max(1, ((end - today0) / Dates.DAY).toInt())
