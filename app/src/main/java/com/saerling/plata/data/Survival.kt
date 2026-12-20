@@ -66,8 +66,16 @@ data class Survival(
     val transportDay: Long get() = if (todayTransport >= 0) todayTransport else transport / max(1, daysLeft)
     /** Si vas justo, no hay plata para gustos aunque sobre algo: eso queda como colchón. */
     val freeDay: Long get() = if (verdict == Verdict.OK) max(0, free) / max(1, daysLeft) else 0
-    /** Lo que puede salir hoy sin poner en riesgo lo necesario, menos lo que ya gastaste hoy. */
-    val today: Long get() = max(0, (if (verdict == Verdict.SHORT) max(0, money) / max(1, daysLeft) else foodDay + transportDay + freeDay) + reservedToday - spentToday)
+    /**
+     * Lo que puede salir hoy sin poner en riesgo lo necesario, menos lo que ya gastaste hoy.
+     * Si no alcanza, es lo que queda después de los pagos fijos repartido parejo entre los días que faltan.
+     */
+    val today: Long get() = max(0, (if (verdict == Verdict.SHORT) min(max(0, money - fixed) / max(1, daysLeft), foodDay + transportDay) else foodDay + transportDay + freeDay) + reservedToday - spentToday)
+
+    /** Para qué es [today]: primero comida, luego pasajes; lo que sobre es para gustos solo si vas bien (si no, queda en comida). Suman [today]. */
+    val splitBus: Long get() = min(today - min(today, foodDay), transportDay)
+    val splitFree: Long get() = if (verdict == Verdict.OK) today - min(today, foodDay) - splitBus else 0
+    val splitFood: Long get() = today - splitBus - splitFree
     val shortfall: Long get() = if (verdict == Verdict.SHORT) max(0, needs - money) else 0
 }
 
@@ -364,14 +372,14 @@ object Market {
             }
         }
         fun meals(): String {
-            val n = listOfNotNull("desayuno".takeIf { a.meal and 1 != 0 }, "almuerzo".takeIf { a.meal and 2 != 0 }, "comida".takeIf { a.meal and 4 != 0 })
+            val n = listOfNotNull("desayuno".takeIf { a.meal and 1 != 0 }, "almuerzo".takeIf { a.meal and 2 != 0 }, "cena".takeIf { a.meal and 4 != 0 })
             return if (n.size == 3) "Todas las comidas" else n.joinToString(" y ").replaceFirstChar { it.uppercase() }
         }
         return when (a.kind) {
             AdjKind.PAYDAY -> "Próximo pago: ${Dates.short(a.from)}" + if (a.amount > 0) " (${Money.fmt(a.amount)})" else ""
             AdjKind.NO_TRANSPORT -> "Sin pasajes ${span()}"
             AdjKind.MEAL_HOME -> "${meals()} en casa ${span()}"
-            AdjKind.MEAL_FREE -> "${meals()} sin pagar ${span()}"
+            AdjKind.MEAL_FREE -> "No pagas ${if (a.meal and 7 == 7) "ninguna comida" else meals().lowercase()} ${span()}"
             AdjKind.MEAL_OUT -> "${meals()} afuera ${span()}"
             AdjKind.SKIP -> (if (a.amount > 0) "Ya pagaste ${Money.fmt(a.amount)} de " else "No cuenta: ") + a.label
             AdjKind.RESERVE -> "${Money.fmt(a.amount)} para ${a.label}" + if (a.from > 0) " el ${Dates.short(a.from)}" else ""

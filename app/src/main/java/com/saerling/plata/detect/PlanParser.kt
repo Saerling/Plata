@@ -48,6 +48,10 @@ object PlanParser {
 
     private val freeMealW = Regex("\\b(me (dan|regalan|invitan|brindan|incluyen|pagan) (a |el |la |los )?(almuerzo|almorzar|desayuno|desayunar|cena|cenar|comida|comidas|refrigerio)|(almuerzo|desayuno|cena|comida|comidas) (gratis|incluid[oa]s?|me lo dan|me la dan|pago|pagos|cubiert[oa]s?)|refrigerio|subsidio de alimentacion|bono de alimentacion|(como|almuerzo|ceno|desayuno|estoy|me quedo|voy|me voy|paso) (en casa de|donde|a donde|a la casa de|en la casa de|con) (mi |mis )?(mama|papa|papas|familia|abuel[ao]s?|tia|tio|novi[ao]|suegr[ao]s?|herman[ao]s?))")
     private val homeMealW = Regex("\\b(en (la )?casa|cocino|cocinar|cocinare|preparo|preparar|me (lo|la) llevo|llevo (el |la |mi )?(almuerzo|comida|coca|portacomida|lonchera)|coca|portacomida|lonchera|no (voy a )?compr(o|ar|are) (el |la )?(almuerzo|desayuno|cena|comida)|no (como|almuerzo|ceno|desayuno) (afuera|en la calle))")
+    /** Una comida que ya está resuelta o que no vas a pagar: «ya tengo cena», «hoy me gastaron el almuerzo», «ya almorcé», «no voy a cenar». */
+    private val coveredMealW = Regex("\\b((?<!no )(?<!ya no )(ya )?tengo (la |el |mi |una? )?(cena|almuerzo|desayuno|comida|coca|lonchera)\\b(?! (afuera|en la calle|con|en (el |un )?restaurante|en la u))|(?<!no )tengo (el |la )?(almuerzo|comida|cena) (hech[oa]|preparad[oa]|list[oa]|empacad[oa])|me (gastaron|gasto|invitaron|invito|invitan|pagaron|pago|dieron|dio|trajeron|trajo|hicieron|hizo|regalaron|regalo|brindaron|compraron|compro|mandaron|mando|preparo|preparon|prepararon|dejaron|guardaron) (el |la |a |de )?(almuerzo|almorzar|cena|cenar|desayuno|desayunar|comida|comer|onces)|(almuerzo|cena|desayuno|comida)( de hoy| de esta noche)? me (lo |la )?(pago|pagaron|gasto|gastaron|regalo|regalaron|dio|dieron|invito|invitaron|brindaron|trajeron)|ya (almorce|cene|desayune|comi|me comi|pague (el |la )?(almuerzo|cena|desayuno|comida)|compre (el |la )?(almuerzo|cena|desayuno|comida))\\b|no (voy a |vamos a |pienso )?(almorzar|cenar|desayunar|almuerzo|ceno|desayuno)\\b(?! (afuera|en la calle|en casa|en la casa|en la u|en restaurante|corrientazo))|(cena|almuerzo|desayuno|comida) (gratis|pagad[oa]|invitad[oa])|no (voy a )?gast(o|ar|are) (nada )?en (comida|almuerzo|cena|desayuno))")
+    /** Días que llegas sin pagar pasaje: bici, a pie, te llevan. */
+    private val noFareW = Regex("\\b((voy|me voy|ir|llego|vuelvo|me muevo|ando) (en bici|en cicla|en bicicleta|a pie|caminando|en carro|en moto|en patineta)|camino (a|hasta|para|al|a la)|me (llevan|recogen|traen|acercan|lleva|recoge|trae|acerca)|no (necesito|uso|cojo|tomo|gasto|voy a coger|voy a tomar|voy a usar) (bus|buses|transmi|transmilenio|sitp|pasajes?))\\b")
     private val outMealW = Regex("\\b((almuerzo|desayuno|ceno|como|comer|almorzar|cenar|desayunar) (afuera|en la calle|en restaurante|en la u|corrientazo)|compr(o|ar|are) (el |la )?(almuerzo|desayuno|cena|comida))")
 
     /** Minúsculas sin tildes ni ñ, letra por letra (así cada palabra conserva su lugar). */
@@ -112,6 +116,22 @@ object PlanParser {
         val t0 = Dates.startOfDay(now)
         val money = amountIn(c)
         val (from, until, point) = range(c, now)
+
+        // 0) Lo que ya resolviste hoy (o el día que digas): sin fecha es solo para ese día, no hasta el próximo pago.
+        val oneDay = until == Long.MAX_VALUE && point == null && !Regex("\\b(nunca|siempre|todos los dias|todas las noches|cada dia)\\b").containsMatchIn(c)
+        val f0 = if (oneDay) t0 else from
+        val u0 = if (oneDay) next(t0) else until
+        // «Ya comí» sin decir cuál: la comida de esta hora (desayuno antes de las 11, almuerzo hasta las 4, si no la cena).
+        val ateNow = Regex("\\bya (comi|me comi)\\b").containsMatchIn(c) && mealMask(c.replace(Regex("\\b(me )?comi\\b"), " ")) == 0
+        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+        val coveredMask = if (ateNow) (if (hour < 11) 1 else if (hour < 16) 2 else 4) else mealMask(c)
+        // «me pago el almuerzo yo» es lo contrario: lo pagas tú.
+        if (coveredMask != 0 && (ateNow || coveredMealW.containsMatchIn(c)) && !Regex("\\byo\\b").containsMatchIn(c)) {
+            adds += Adjust(AdjKind.MEAL_FREE, f0, u0, 0, coveredMask)
+            if (noFareW.containsMatchIn(c) || transportW.containsMatchIn(c) && negW.containsMatchIn(c)) adds += Adjust(AdjKind.NO_TRANSPORT, f0, u0)
+            return
+        }
+        if (noFareW.containsMatchIn(c)) { adds += Adjust(AdjKind.NO_TRANSPORT, f0, u0); return }
 
         // 1) Fecha de pago.
         val payTalk = c.replace(Regex("\\b(hasta|desde|para|antes de) (el |la )?(proximo|siguiente) (pago|sueldo|ingreso)\\b"), " ")
@@ -178,8 +198,8 @@ object PlanParser {
     private fun mealMask(c: String): Int {
         var m = 0
         if (Regex("\\bdesayun").containsMatchIn(c)) m = m or 1
-        if (Regex("\\b(almuerz|almorz)").containsMatchIn(c)) m = m or 2
-        if (Regex("\\b(cena|cenar|ceno|comida de la noche)\\b").containsMatchIn(c)) m = m or 4
+        if (Regex("\\b(almuerz|almorz|almorc)").containsMatchIn(c)) m = m or 2
+        if (Regex("\\b(cena|cenar|ceno|cene|comida de la noche|onces)\\b").containsMatchIn(c)) m = m or 4
         if (m == 0 && Regex("\\b(comidas|todas las comidas|comer|como|comida)\\b").containsMatchIn(c)) m = 7
         return m
     }
@@ -239,12 +259,12 @@ object PlanParser {
             }
             pointOf((m.groupValues[1] + w).trim(), now)?.let { return Triple(from, next(it), it) }
         }
-        Regex("\\b(?:por|durante|los proximos|las proximas|estos|estas) ([0-9]+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte) (dias?|semanas?)\\b").find(c)?.let { m ->
+        Regex("\\b(?:por|para|durante|los proximos|las proximas|estos|estas) ([0-9]+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte) (dias?|semanas?)\\b").find(c)?.let { m ->
             val n = m.groupValues[1].toIntOrNull() ?: numWords[m.groupValues[1]] ?: 1
             val days = if (m.groupValues[2].startsWith("semana")) n * 7 else n
             return Triple(from, addDays(from, days), null)
         }
-        if (Regex("\\b(esta semana|lo que queda de la semana|el resto de la semana)\\b").containsMatchIn(c)) {
+        if (Regex("\\b(esta semana|toda la semana|lo que queda de la semana|el resto de la semana)\\b").containsMatchIn(c)) {
             val mondayNext = addDays(t0, 7 - idx(t0))
             return Triple(from, mondayNext, null)
         }
@@ -268,7 +288,7 @@ object PlanParser {
         val t0 = Dates.startOfDay(now)
         if (Regex("\\bpasado manana\\b").containsMatchIn(c)) return addDays(t0, 2)
         if (Regex("\\bmanana\\b").containsMatchIn(c) && !Regex("\\b(en|por|de) la manana\\b").containsMatchIn(c)) return addDays(t0, 1)
-        if (Regex("\\bhoy\\b").containsMatchIn(c)) return t0
+        if (Regex("\\b(hoy|esta noche|esta tarde)\\b").containsMatchIn(c)) return t0
         Regex("\\b(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?\\b").find(c)?.let { m ->
             val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt()
             if (d in 1..31 && mo in 1..12) return dayOf(d, monthNames[mo - 1], now)

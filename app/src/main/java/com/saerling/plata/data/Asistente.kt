@@ -112,7 +112,7 @@ object Asistente {
         return realFoodNote(s, now).let { note -> when (v.verdict) {
             Verdict.OK -> "Hoy puedes gastar unos ${f(v.today)}: ${f(v.foodDay)} en comida (${foodLine(s)}), ${f(v.transportDay)} en pasajes y ${f(v.freeDay)} libres para lo que quieras. ${setAside(v)} ${until(v)} (${v.daysLeft} días)."
             Verdict.TIGHT -> "Estás justo: con ${f(v.money)} cubres lo necesario ${until(v)}, pero casi no sobra. Por día: ${f(v.foodDay)} en comida y ${f(v.transportDay)} en pasajes. Mejor nada de gustos hasta que entre plata."
-            Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos ${until(v)}. Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
+            Verdict.SHORT -> (if (s.settings.lunchOut) "Si llevas almuerzo de casa en vez de comprarlo, ahorras unos ${f(s.settings.lunchPrice - Market.homeMain(s.settings.prices))} al día. " else "") + "No alcanza para lo básico: te faltan unos ${f(v.shortfall)} para comida, pasajes y pagos fijos ${until(v)}. ${if (v.today <= 0) "Hoy no hay nada para gastar: lo que tienes va a los pagos fijos." else "Hoy te tocan ${f(v.today)}: ${f(v.splitFood)} para comer" + (if (v.splitBus > 0) " y ${f(v.splitBus)} para pasajes" else "") + " (comer completo cuesta ${f(v.foodDay)})."} Prioriza pagos fijos y mercado, cocina en olla para varios días y evita cualquier gasto que no sea necesario."
         } + note + counting(v) }
     }
 

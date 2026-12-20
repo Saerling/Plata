@@ -106,6 +106,11 @@ fun TodayHero(v: Survival, cycleEnd: Long) {
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
         Text(buildAnnotatedString { append("Hoy puedes "); withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("gastar") } }, style = T.serif, color = p.ink)
         CountingMoney(v.today, T.giant, if (v.known && v.verdict == Verdict.SHORT) p.expense else p.ink)
+        if (v.known) {
+            // Para qué es esa plata, en una frase: sin esto no se sabe si es para comer, para pasajes o para gustos.
+            Text(forWhat(v, hide), style = T.small.copy(fontSize = 14.sp), color = p.ink)
+            Spacer(Modifier.height(6.dp))
+        }
         Spacer(Modifier.height(2.dp))
         val left = v.money - v.spentToday
         Text(
@@ -117,6 +122,24 @@ fun TodayHero(v: Survival, cycleEnd: Long) {
             },
             style = T.small.copy(fontSize = 14.sp), color = p.muted,
         )
+    }
+}
+
+/** «Es para comida $X y pasajes $Y. Hoy no hay para gustos.» */
+fun forWhat(v: Survival, hide: Boolean): String {
+    if (v.today <= 0) return if (v.spentToday > 0) "Ya usaste lo de hoy. Mañana se vuelve a repartir." else "Hoy no queda nada libre: lo que hay es para los pagos fijos."
+    val parts = listOfNotNull(
+        "comida ${money(v.splitFood, hide)}".takeIf { v.splitFood > 0 },
+        "pasajes ${money(v.splitBus, hide)}".takeIf { v.splitBus > 0 },
+        "gustos ${money(v.splitFree, hide)}".takeIf { v.splitFree > 0 },
+    )
+    val list = if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + " y " + parts.last()
+    val head = "Es para $list."
+    return when {
+        v.verdict == Verdict.SHORT && v.splitFood < v.foodDay ->
+            "$head Comer completo hoy cuesta ${money(v.foodDay, hide)}; no alcanza para ${if (v.transportDay > 0) "pasajes ni gustos" else "gustos"}."
+        v.splitFree <= 0 -> "$head Hoy no hay para gustos."
+        else -> head
     }
 }
 
@@ -175,7 +198,7 @@ fun SplitToday(v: Survival, realFood: Long?, onSimulate: () -> Unit, onAsk: () -
     val hide = LocalHide.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         if (v.known) {
-            val parts = listOf(v.foodDay to p.food, v.transportDay to p.bus, v.freeDay to p.accent).filter { it.first > 0 }
+            val parts = listOf(v.splitFood to p.food, v.splitBus to p.bus, v.splitFree to p.accent).filter { it.first > 0 }
             if (parts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     parts.forEach { (amt, c) -> Box(Modifier.weight(amt.toFloat()).fillMaxSize().background(c)) }
@@ -183,7 +206,8 @@ fun SplitToday(v: Survival, realFood: Long?, onSimulate: () -> Unit, onAsk: () -
                 Spacer(Modifier.height(8.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Legend("Comida", money(v.foodDay, hide)); Legend("Pasajes", money(v.transportDay, hide)); Legend("Libre", money(v.freeDay, hide))
+                Legend("Comida", money(v.splitFood, hide) + if (v.verdict == Verdict.SHORT && v.splitFood < v.foodDay) " de ${money(v.foodDay, hide)}" else "")
+                Legend("Pasajes", money(v.splitBus, hide)); Legend("Gustos", money(v.splitFree, hide))
             }
             if (realFood != null && realFood > v.foodDay * 12 / 10) {
                 Spacer(Modifier.height(8.dp))

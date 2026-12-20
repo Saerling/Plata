@@ -96,6 +96,7 @@ object Ahead {
             // Hoy va con lo de hoy; el resto de días reparte lo que queda de comida y pasajes.
             val avg = (v.food + v.transport - v.foodDay - v.transportDay) / max(1, v.daysLeft - 1) + v.freeDay
             // Lo que falta por gastar hoy; lo apartado para hoy que ya gastaste no se cobra otra vez (sale de los apartados de hoy).
+            // La proyección usa lo que cuesta el plan completo (así muestra cuánto faltaría si no alcanza).
             val today0 = max(0, v.foodDay + v.transportDay + v.freeDay + v.reservedToday - v.spentToday)
             var bal = balanceNow
             var d = t0
