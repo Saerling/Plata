@@ -115,12 +115,15 @@ object Categorizer {
         return if (Regex("(transfer|enviaste|envio)").containsMatchIn(l)) "Transferencias" else "Otros"
     }
 
+    /** Palabras que no dicen qué comercio es: solo cuentan si no aparece un nombre conocido. */
+    private val GENERIC = setOf("tienda")
+
     @Volatile private var cache: Pair<List<Pair<String, String>>, List<Pair<Regex, String>>>? = null
 
-    /** Cada palabra clave debe empezar palabra («ara» no casa con «Paramount»); las más largas primero. */
+    /** Cada palabra clave debe empezar palabra («ara» no casa con «Paramount»); las más largas primero y las genéricas al final («Tienda D1» es D1). */
     private fun compiled(k: List<Pair<String, String>>): List<Pair<Regex, String>> {
         cache?.let { if (it.first === k) return it.second }
-        val c = k.sortedByDescending { it.first.length }.map { Regex("(?<![\\p{L}0-9])" + Regex.escape(it.first.trim()) + if (it.first.length <= 4) "(?![\\p{L}])" else "") to it.second }
+        val c = k.sortedWith(compareBy<Pair<String, String>> { it.first in GENERIC }.thenByDescending { it.first.length }).map { Regex("(?<![\\p{L}0-9])" + Regex.escape(it.first.trim()) + if (it.first.length <= 4) "(?![\\p{L}])" else "") to it.second }
         cache = k to c
         return c
     }
