@@ -18,22 +18,22 @@ android {
         resourceConfigurations += listOf("es")
     }
 
+    // La llave llega por variables de entorno (secretos de GitHub); sin ella el APK de release queda sin firmar.
+    val keyFile = System.getenv("PLATA_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
     signingConfigs {
-        // Llave fija para que cada APK nuevo se instale encima del anterior.
-        create("plata") {
-            storeFile = file("../credentials/plata.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (keyFile != null) create("plata") {
+            storeFile = file(keyFile)
+            storePassword = System.getenv("PLATA_KEYSTORE_PASSWORD")
+            keyAlias = "plata"
+            keyPassword = System.getenv("PLATA_KEYSTORE_PASSWORD")
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("plata") }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("plata")
+            signingConfig = signingConfigs.findByName("plata")
         }
     }
     compileOptions {

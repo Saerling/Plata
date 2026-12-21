@@ -314,6 +314,18 @@ class MainActivity : FragmentActivity() {
             val started = com.saerling.plata.sys.Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
             toast(if (started) "Descargando Plata ${r.name}…" else "La descarga ya está en curso")
         }
+        override fun cloud(on: Boolean) {
+            repo.update { it.copy(cloudOn = on) }
+            if (!on) com.saerling.plata.data.Nube.forget(this@MainActivity) { ok ->
+                runOnUiThread { toast(if (ok) "Copia de la nube borrada" else "Desconectado, pero no pude borrar la copia: conéctate y vuelve a intentarlo") }
+            }
+        }
+        override fun cloudRetry() { com.saerling.plata.data.Nube.push(this@MainActivity, repo.state.value, force = true) }
+        override fun cloudCode() {
+            val code = com.saerling.plata.data.Nube.code(this@MainActivity)
+            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Código de Plata", "Autoriza mi Plata con este código: $code"))
+            toast("Código copiado: pégalo en tu chat con Claude")
+        }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }
         override fun plan(text: String): String? {

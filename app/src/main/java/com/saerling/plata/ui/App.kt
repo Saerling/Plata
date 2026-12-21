@@ -87,6 +87,9 @@ interface Actions {
     fun installUpdate() {}
     fun deleteFund(id: Long) {}
     fun toast(msg: String) {}
+    fun cloud(on: Boolean) {}
+    fun cloudRetry() {}
+    fun cloudCode() {}
     /** Si el texto cuenta algo de los próximos días, lo guarda y devuelve la respuesta; null si es otra cosa. */
     fun plan(text: String): String? = null
     fun setAdjusts(l: List<com.saerling.plata.data.Adjust>) {}

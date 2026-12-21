@@ -49,6 +49,8 @@ data class Settings(
     val aiEnabled: Boolean = false, val aiKey: String = "", val aiModel: String = "gemini-3.6-flash",
     /** Lo que le dijiste a Plata que cambia hasta el próximo pago. */
     val adjusts: List<Adjust> = emptyList(),
+    /** Copia privada en la nube para consultarla con Claude (apagada por defecto). */
+    val cloudOn: Boolean = false,
 ) {
     val food: FoodProfile get() = FoodProfile(breakfastOut, lunchOut, dinnerOut, breakfastPrice, lunchPrice, dinnerPrice, snack, prices)
 }
@@ -91,6 +93,7 @@ class Repo(private val ctx: Context) {
 
     private fun reload() {
         _state.value = Snapshot(db.allTx(), db.categories(), db.rules(), db.recurring(), db.goals(), db.fund(), readSettings(), loaded = true)
+        Nube.push(ctx, _state.value)
         Widgets.refresh(ctx)
     }
 
@@ -112,6 +115,7 @@ class Repo(private val ctx: Context) {
         prefs.getLong("bPrice", 8_000), prefs.getLong("lPrice", 14_000), prefs.getLong("dPrice", 14_000), prefs.getLong("snack", 3_000),
         prefs.getBoolean("aiOn", false), prefs.getString("aiKey", "") ?: "", prefs.getString("aiModel", "gemini-3.6-flash") ?: "gemini-3.6-flash",
         Adjust.decodeAll(prefs.getString("adjust", "") ?: ""),
+        prefs.getBoolean("cloudOn", false),
     )
 
     fun settings(): Settings = _state.value.settings
@@ -128,8 +132,9 @@ class Repo(private val ctx: Context) {
             .putBoolean("bOut", s.breakfastOut).putBoolean("lOut", s.lunchOut).putBoolean("dOut", s.dinnerOut)
             .putLong("bPrice", s.breakfastPrice).putLong("lPrice", s.lunchPrice).putLong("dPrice", s.dinnerPrice).putLong("snack", s.snack)
             .putBoolean("aiOn", s.aiEnabled).putString("aiKey", s.aiKey).putString("aiModel", s.aiModel)
-            .putString("adjust", Adjust.encodeAll(s.adjusts)).apply()
+            .putString("adjust", Adjust.encodeAll(s.adjusts)).putBoolean("cloudOn", s.cloudOn).apply()
         _state.value = _state.value.copy(settings = s)
+        Nube.push(ctx, _state.value)
         Widgets.refresh(ctx)
     }
 

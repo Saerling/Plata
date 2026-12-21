@@ -43,6 +43,7 @@ class CapturasTest {
     @Test fun asistente() = shot("07-asistente") { App(it, NoActions, overlay = Overlay.Ask("¿Puedo gastar $80.000 hoy?")) }
     @Test fun registro() = shot("08-registro") { App(it, NoActions, overlay = Overlay.Add(text = "almuerzo 18000\nuber 12.500 ayer\n+ venta 120k")) }
     @Test fun ajustes() = shot("09-ajustes") { App(it, NoActions, overlay = Overlay.Settings) }
+    @Config(qualifiers = "w411dp-h3200dp-mdpi") @Test fun ajustesNube() = shot("20-conectar-claude", s.copy(settings = s.settings.copy(cloudOn = true))) { App(it, NoActions, overlay = Overlay.Settings) }
     @Test fun bienvenida() = shot("10-bienvenida", s.copy(settings = Settings())) { App(it, NoActions) }
     @Test fun fondo() = shot("12-fondo") { App(it, NoActions, overlay = Overlay.Fund) }
     @Test fun fondoOscuro() = shot("13-fondo-oscuro", dark = true) { App(it, NoActions, overlay = Overlay.Fund) }

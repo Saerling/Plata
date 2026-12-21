@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Internet solo para buscar y bajar versiones nuevas de Plata en GitHub; tus datos nunca salen del teléfono. -->
+    <!-- Internet para actualizaciones de GitHub y, solo si el usuario los enciende, Gemini y la copia privada en la nube. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -64,7 +64,7 @@
             </intent-filter>
         </service>
 
-        <!-- Sin backend de telemetría de ML Kit: el internet de Plata es solo para sus actualizaciones. -->
+        <!-- Sin backend de telemetría de ML Kit: Plata no envía estadísticas de uso. -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
 
         <provider

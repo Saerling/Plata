@@ -29,6 +29,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +71,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                     Column(Modifier.weight(1f)) {
                         Field(name, { name = it }, "¿Cómo te llamo?")
                         Spacer(Modifier.height(6.dp))
-                        Text("TUS DATOS SE QUEDAN EN ESTE TELÉFONO", style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.muted)
+                        Text(if (st.cloudOn) "COPIA PRIVADA EN LA NUBE ACTIVA" else "TUS DATOS SE QUEDAN EN ESTE TELÉFONO", style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = p.muted)
                     }
                 }
             }
@@ -152,6 +153,21 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
             Text("Si lo activas, cada pregunta envía a Google un resumen: totales del ciclo, el plan del mes, cómo comes, precios y tus últimos 40 movimientos (fecha, comercio, categoría y monto). Nunca el texto de los avisos del banco ni números de cuenta.",
                 style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
         }
+        item { SectionTitle("Conectar con Claude") }
+        item {
+            val status by com.saerling.plata.data.Nube.status.collectAsState()
+            Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
+                Column {
+                    Toggle("Copia privada en la nube", "Se actualiza sola con cada movimiento para que Claude pueda consultarla.", st.cloudOn) { v -> a.cloud(v) }
+                    if (st.cloudOn) {
+                        Item("Copiar código de enlace", "Pégalo en tu chat con Claude para autorizar este teléfono. Solo una vez.") { a.cloudCode() }
+                        Item("Actualizar ahora", status) { a.cloudRetry() }
+                    }
+                }
+            }
+            Text("Apagado, no se envía nada. Encendido, sube tus movimientos, programados, metas, fondo y presupuesto a tu base en Neon. Nunca el texto de los avisos del banco ni tu clave de Gemini. Claude no puede cambiar nada en la app. Al apagarlo se borra la copia.",
+                style = T.small, color = p.faint, modifier = Modifier.padding(8.dp))
+        }
         item { SectionTitle("Privacidad") }
         item {
             Panel(Modifier.fillMaxWidth(), pad = 6.dp) {
@@ -186,7 +202,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: com.saerling.plata.sys.Relea
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Plata ${BuildConfig.VERSION_NAME} · sin cuentas ni anuncios. Usa internet solo para buscar versiones nuevas; tus datos viven solo en este teléfono.", style = T.small, color = p.faint, modifier = Modifier.padding(horizontal = 8.dp))
+            Text("Plata ${BuildConfig.VERSION_NAME} · sin cuentas ni anuncios. ${if (st.cloudOn) "Tus datos viven en este teléfono y en tu copia privada de la nube." else "Tus datos viven solo en este teléfono."}", style = T.small, color = p.faint, modifier = Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(40.dp))
         }
     }
