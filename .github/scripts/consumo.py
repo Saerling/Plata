@@ -162,7 +162,21 @@ def mide(tag, dir_):
     sh("shell", "logcat", "-c")
     return r
 
+def gesto(tag):
+    """Graba el primer deslizamiento tras abrir, con distintas esperas."""
+    os.makedirs("consumo/gesto", exist_ok=True)
+    sh("uninstall", PKG); sh("install", apk_de(tag), t=300)
+    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(5); toca("Ahora no", espera=3); llena()
+    for i, seg in enumerate((2, 4, 9)):
+        sh("shell", "am", "force-stop", PKG); time.sleep(2)
+        sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(seg)
+        rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "6", "--size", "360x800", f"/sdcard/g{i}.mp4"]); time.sleep(1.5)
+        desliza(); rec.wait(); time.sleep(1)
+        foto(f"consumo/gesto/{seg}s.png"); sh("pull", f"/sdcard/g{i}.mp4", f"consumo/gesto/{seg}s.mp4")
+
 if __name__ == "__main__":
+    if sys.argv[1] == "gesto":
+        gesto(sys.argv[2]); sys.exit()
     sal = {}
     for tag in sys.argv[1:]:
         print("==", tag)

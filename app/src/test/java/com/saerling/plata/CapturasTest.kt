@@ -58,6 +58,16 @@ class CapturasTest {
         rule.onRoot().performTouchInput { swipe(Offset(500f, 1100f), Offset(500f, 1500f), 80) }; espera()
         rule.onNodeWithText("¿Y si gasto…?").assertDoesNotExist()
     }
+    /** El primer gesto recién abierta, con la luz todavía moviéndose, también baja de la portada. */
+    @Test fun primerGesto() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { PlataTheme(ThemeMode.LIGHT) { App(s, NoActions) } }
+        repeat(6) { rule.mainClock.advanceTimeBy(100) }
+        rule.onRoot().performTouchInput { swipe(Offset(500f, 1700f), Offset(500f, 700f), 250) }
+        repeat(20) { rule.mainClock.advanceTimeBy(100) }
+        rule.onNodeWithText("¿Y si gasto…?").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Volver a la portada").assertHasClickAction()
+    }
     @Test fun inicio() = shot("01-inicio") { App(it, NoActions, startBelow = true) }
     @Test fun inicioOscuro() = shot("02-inicio-oscuro", theme = noche) { App(it, NoActions, startBelow = true) }
     @Config(qualifiers = "w411dp-h3000dp-mdpi") @Test fun inicioEntero() = shot("21-inicio-entero") { App(it, NoActions, startBelow = true) }
