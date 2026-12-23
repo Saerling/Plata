@@ -108,6 +108,7 @@ fun Modifier.press(onClick: () -> Unit): Modifier {
 /** Tarjeta: lo que se lee. Radio 20, margen 16. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val p = P
     val base = if (onClick != null) modifier.press(onClick) else modifier
     val shape = RoundedCornerShape(20.dp)
     // Recortar cuesta en cada cuadro: solo donde las filas llegan al borde.
