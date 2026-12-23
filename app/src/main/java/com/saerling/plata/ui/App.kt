@@ -217,6 +217,9 @@ fun Dock(tab: Tab, onCover: Boolean, modifier: Modifier, onTab: (Tab) -> Unit, o
     val ink = lerp(p.ink, Color.White, t)
     val glass = lerp(p.dock, Color(0x2EFFFFFF), t)
     val edge = lerp(if (p.dark) Color(0x1FFFFFFF) else p.line, Color(0x40FFFFFF), t)
+    // Entre tarjetas blancas, una esfera blanca se pierde: ahí va en el azul de la app.
+    val azul = p.card != null && p.luz == 1
+    val mas = if (azul) Color(0xFF1F4FD8) else p.ink
     val shade = if (p.dark || onCover) 0.dp else 10.dp
     Row(modifier.navigationBarsPadding().padding(bottom = 12.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -235,8 +238,8 @@ fun Dock(tab: Tab, onCover: Boolean, modifier: Modifier, onTab: (Tab) -> Unit, o
         }
         Box(
             Modifier.press { Vibra.elige(v); onAdd() }.shadow(shade, CircleShape, ambientColor = Color(0x33000000), spotColor = Color(0x33000000)).size(52.dp).clip(CircleShape)
-                .background(lerp(p.ink, Color(0x2EFFFFFF), t)).border(1.dp, lerp(p.ink, Color(0x40FFFFFF), t), CircleShape),
+                .background(lerp(mas, Color(0x2EFFFFFF), t)).border(1.dp, lerp(if (azul) Color(0x59FFFFFF) else mas, Color(0x40FFFFFF), t), CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Icon(Ico.Plus, "Agregar movimiento", tint = lerp(p.bg, Color.White, t)) }
+        ) { Icon(Ico.Plus, "Agregar movimiento", tint = lerp(if (azul) Color.White else p.bg, Color.White, t)) }
     }
 }

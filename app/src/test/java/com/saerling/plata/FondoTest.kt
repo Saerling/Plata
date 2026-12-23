@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,17 +62,16 @@ class FondoTest(private val f: Int, private val th: String, private val scr: Str
         }
     }
 
+    private var insets: () -> Unit = {}
     @Composable private fun Barras(c: Color) = Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 9.dp)) { Text("7:15", style = T.smallM, color = c) }
     }
 
     @Composable private fun Marco(oscura: () -> Boolean, content: @Composable () -> Unit) {
         val v = LocalView.current; val d = LocalDensity.current
-        LaunchedEffect(Unit) {
-            with(d) { ViewCompat.dispatchApplyWindowInsets(v, WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 36.dp.roundToPx(), 0, 0))
-                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 14.dp.roundToPx())).build()) }
-        }
+        SideEffect { insets = { with(d) { ViewCompat.dispatchApplyWindowInsets(v, WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 36.dp.roundToPx(), 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 14.dp.roundToPx())).build()) } } }
         Box { content(); Barras(if (oscura()) Color.White else P.ink) }
     }
 
@@ -100,8 +99,9 @@ class FondoTest(private val f: Int, private val th: String, private val scr: Str
                 }
             }
         }
+        rule.mainClock.advanceTimeBy(100); rule.runOnUiThread { insets() }; rule.mainClock.advanceTimeBy(100)
         if (scr != "video") {
-            repeat(14) { rule.mainClock.advanceTimeBy(250) }
+            repeat(if (n == "portada") 34 else 14) { rule.mainClock.advanceTimeBy(250) }
             rule.onRoot().captureRoboImage("build/fondo/$f-$th-$scr.png"); return
         }
         repeat(32) { rule.mainClock.advanceTimeBy(250) }

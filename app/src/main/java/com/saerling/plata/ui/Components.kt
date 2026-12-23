@@ -166,8 +166,11 @@ fun Bar(pct: Float, color: Color, height: Dp = 6.dp) {
 
 @Composable
 fun CatDot(c: Category, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(tono(c.color).copy(alpha = if (P.dark) 0.24f else 0.18f)), contentAlignment = Alignment.Center) {
-        Text(c.emoji, style = TextStyle(fontSize = (size.value * 0.42f).sp))
+    val p = P
+    // Sobre la luz el disco va claro: los emojis oscuros se pierden en un disco azul.
+    val disc = if (p.glass) androidx.compose.ui.graphics.lerp(Color(c.color), Color.White, 0.55f).copy(alpha = 0.92f) else Color(c.color).copy(alpha = if (p.dark) 0.24f else 0.18f)
+    Box(Modifier.size(size).clip(CircleShape).background(disc), contentAlignment = Alignment.Center) {
+        Text(c.emoji, style = TextStyle(fontSize = (size.value * 0.42f).sp), color = if (p.glass) Color(0xFF101C4A) else p.ink)
     }
 }
 

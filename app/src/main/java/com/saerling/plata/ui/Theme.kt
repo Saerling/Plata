@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -53,7 +54,7 @@ val Luz = Palette(
     ink = Color(0xFFFFFFFF), muted = Color(0xFFCAD5F7), faint = Color(0xFFB7C4EE),
     brand = Color(0xFFAFC5FF), brandSoft = Color(0x33AFC5FF),
     good = Color(0xFF86E3B3), expense = Color(0xFFFFAFA5), warn = Color(0xFFF7CD82),
-    label = Color(0xFFFFC4A3), food = Color(0xFFF3BD72), bus = Color(0xFF8FB0FF), dock = Color(0xF0182860),
+    label = Color(0xFFFFC4A3), food = Color(0xFFF3BD72), bus = Color(0xFF8FB0FF), dock = Color(0xFA182860),
     luz = 1, glass = true, solid = Color(0xFF1B2B65),
 )
 
@@ -142,4 +143,10 @@ fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 /** El color de una categoría, aclarado sobre el azul para que se distinga. */
 @Composable
-fun tono(c: Long) = if (P.luz == 1 && P.card == null) androidx.compose.ui.graphics.lerp(Color(c), Color.White, 0.38f) else Color(c)
+fun tono(c: Long) = if (P.luz == 1 && P.card == null) remember(c) { claro(Color(c)) } else Color(c)
+
+private fun claro(c: Color): Color {
+    var k = 0f
+    while (k < 0.6f) { val x = androidx.compose.ui.graphics.lerp(c, Color.White, k); if (x.luminance() >= 0.26f) return x; k += 0.06f }
+    return androidx.compose.ui.graphics.lerp(c, Color.White, 0.6f)
+}
