@@ -113,7 +113,7 @@ fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)?
     // Recortar cuesta en cada cuadro: solo donde las filas llegan al borde.
     val k = p.card ?: p
     val box: @Composable () -> Unit = { Box((if (pad == 0.dp) base.clip(shape).background(k.surface) else base.background(k.surface, shape)).then(if (k.dark && !k.glass || p.card != null) Modifier else Modifier.border(1.dp, k.line, shape)).padding(pad)) { content() } }
-    if (p.card == null) box() else androidx.compose.runtime.CompositionLocalProvider(LocalP provides k, content = box)
+    if (p.card == null) box() else androidx.compose.runtime.CompositionLocalProvider(LocalP provides k, androidx.compose.foundation.LocalIndication provides remember(k) { Tinta(k.ink) }, content = box)
 }
 
 @Composable
@@ -250,7 +250,11 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, leading: String? 
         Modifier.clip(CircleShape).background(if (selected) p.ink else p.surface2).clickable(role = Role.Button) { Vibra.elige(v); onClick() }.semantics { this.selected = selected }.height(32.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) { Text(leading, style = T.small); Spacer(Modifier.width(6.dp)) }
+        if (leading != null) {
+            if (p.glass && !selected) Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xD9FFFFFF)), contentAlignment = Alignment.Center) { Text(leading, style = T.small.copy(fontSize = 12.sp), color = Color(0xFF101C4A)) }
+            else Text(leading, style = T.small)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(text, style = T.smallM, color = if (selected) p.bg else p.ink, maxLines = 1)
     }
 }

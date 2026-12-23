@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
@@ -181,7 +182,8 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         // Arriba, siempre en el mismo sitio: ocultar montos, preguntar y ajustes.
         val t by animateFloatAsState(if (headBlue) 1f else 0f, spring(stiffness = 500f), label = "head")
         val c = lerp(p.ink, Color.White, t)
-        if (p.luz != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t }.fondo { (top + 56.dp).toPx() })
+        if (p.luz != 0) { if (t < 1f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.fondo { (top + 80.dp).toPx() }
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), (top + 54.dp).toPx(), (top + 80.dp).toPx()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) }
         else Box(Modifier.fillMaxWidth().height(top + 80.dp).graphicsLayer { alpha = 1f - t }.background(Brush.verticalGradient(0f to p.bg, 0.68f to p.bg, 1f to p.bg.copy(alpha = 0f))))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = top + 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.graphicsLayer { alpha = 1f - t; val z = 0.6f + 0.4f * (1f - t); scaleX = z; scaleY = z }) {
@@ -219,7 +221,7 @@ private class CoverSettle(private val list: LazyListState, private val normal: F
 /** El ícono de Plata en pequeño: el signo sobre su luz. */
 @Composable
 fun Mark(size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Volver a la portada" } else Modifier), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (P.luz != 0) Modifier.border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(size * 0.3f)) else Modifier).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Volver a la portada" } else Modifier), contentAlignment = Alignment.Center) {
         Sign(size * 0.66f, Color.White)
     }
 }

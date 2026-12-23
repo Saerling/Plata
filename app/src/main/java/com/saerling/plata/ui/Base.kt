@@ -105,7 +105,7 @@ fun Switch(on: Boolean, modifier: Modifier = Modifier, pressed: Boolean = false)
     val w by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "stretch")
     Canvas(modifier.size(46.dp, 28.dp)) {
         val pad = 3.dp.toPx(); val d = size.height - 2 * pad; val tw = d + 6.dp.toPx() * w
-        drawRoundRect(lerp(if (p.dark) p.surface2 else Color(0xFFCFCABD), if (p.luz == 1) Color(0xFF7C9CFF) else if (p.dark) Color(0xFF3F6BF0) else p.brand, x.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height / 2))
+        drawRoundRect(lerp(if (p.dark) p.surface2 else Color(0xFFCFCABD), if (p.luz == 1) Color(0xFF5F84FA) else if (p.dark) Color(0xFF3F6BF0) else p.brand, x.coerceIn(0f, 1f)), cornerRadius = CornerRadius(size.height / 2))
         drawRoundRect(Color.White, Offset(pad + (size.width - 2 * pad - tw) * x, pad), Size(tw, d), CornerRadius(d / 2))
     }
 }

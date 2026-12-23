@@ -94,6 +94,13 @@ fun Modifier.light(moving: Boolean = true, bottom: Density.() -> Float = { Float
 /** Cuánto se sosiega la luz: 0 en la portada, 1 donde se lee. Se lee al dibujar. */
 var luzCalma by androidx.compose.runtime.mutableFloatStateOf(1f)
 
+/** El deslizamiento de la luz al abrir, compartido por todo el fondo: pasa una vez y se queda quieta. */
+private var luzT by androidx.compose.runtime.mutableFloatStateOf(0f)
+suspend fun luzCorre() {
+    luzT = if (quieto()) 1f else drift
+    if (luzT < 1f) Animatable(luzT).animateTo(1f, tween((7000 * (1f - drift)).toInt(), easing = Smooth)) { drift = value; luzT = value }
+}
+
 /** La misma luz para toda la app: pantalla, barra plegada y lo que se abre encima la dibujan en el mismo sitio. */
 class LuzPaint(private val img: ImageBitmap, private val g: ShaderBrush, private val kind: Int) {
     private val base = when (kind) { 2 -> Color.Black; 3 -> Color(0xFF2E3440); else -> Color(0xFF070D33) }
@@ -107,9 +114,9 @@ class LuzPaint(private val img: ImageBitmap, private val g: ShaderBrush, private
         r, 0f, 0f, 0f, ro, 0f, gr, 0f, 0f, go, 0f, 0f, b, 0f, bo, 0f, 0f, 0f, 1f, 0f)))
 
     fun draw(d: DrawScope, w: Float, h: Float, calma: Float, bottom: Float = h) = with(d) {
-        val k = max(w / img.width, h / img.height); val iw = img.width * k; val ih = img.height * k
+        val k = max(w / img.width, h / img.height) * (1f + 0.22f * (1f - luzT)); val iw = img.width * k; val ih = img.height * k
         clipRect(0f, 0f, w, bottom) {
-            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((w - iw).toInt(), ((h - ih) * 0.5f).toInt()), IntSize(iw.toInt() + 1, ih.toInt() + 1), colorFilter = filter, filterQuality = FilterQuality.Low)
+            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((w - iw) * (0.5f + 0.5f * luzT)).toInt(), ((h - ih) * 0.5f).toInt()), IntSize(iw.toInt() + 1, ih.toInt() + 1), colorFilter = filter, filterQuality = FilterQuality.Low)
             if (calma > 0f) drawRect(base, Offset.Zero, Size(w, h), alpha = 0.48f * calma)
             drawRect(g, Offset.Zero, Size(w, h), alpha = if (kind == 1) 1f else 0.6f)
         }

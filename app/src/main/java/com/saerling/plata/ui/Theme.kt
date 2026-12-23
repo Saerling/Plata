@@ -127,7 +127,7 @@ private fun sobreLuz(q: Palette): Palette = when {
     q === Light -> if (Fondo == 1) Luz else Luz.copy(card = Light)
     q === Dark -> Dark.copy(luz = 2, glass = true, surface = Color(0xD917181D), solid = Color(0xFF17181D), surface2 = Color(0x24FFFFFF), line = Color(0x1FFFFFFF), muted = Color(0xFFB4B3B0), faint = Color(0xFF9D9C99),
         card = if (Fondo == 2) Dark else null)
-    else -> Nord.copy(luz = 3, glass = true, surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF), muted = Color(0xFFD0D7E3), faint = Color(0xFFBFC8D7),
+    else -> Nord.copy(luz = 3, glass = true, surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF), muted = Color(0xFFD8DEE9), faint = Color(0xFFD2D9E5),
         brand = Color(0xFF9AD0DF), good = Color(0xFFB4CF9D), expense = Color(0xFFF0B1B7), label = Color(0xFFEBB5A2), bus = Color(0xFF9DBBDA),
         card = if (Fondo == 2) Nord else null)
 }

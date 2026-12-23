@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -119,7 +120,7 @@ private fun LayerView(l: Layer) {
     // Lo que flota va en su tarjeta, sin transparencia; lo que llena la pantalla, sobre la misma luz.
     val p = if (l.full) out else (out.card ?: out)
     val luz = rememberLuz().takeIf { l.full }
-    CompositionLocalProvider(LocalP provides p) { LayerBody(l, p, luz) }
+    CompositionLocalProvider(LocalP provides p, androidx.compose.foundation.LocalIndication provides remember(p) { Tinta(p.ink) }) { LayerBody(l, p, luz) }
 }
 
 @Composable
@@ -252,7 +253,9 @@ object Notice {
 
 @Composable
 fun NoticePill(modifier: Modifier, bottom: Dp) {
-    val p = P
+    // Entre tarjetas blancas va en azul oscuro con borde: en blanco se perdería.
+    val p = P.let { if (it.card != null && it.luz == 1) it.copy(ink = it.bg, bg = it.ink) else it }
+    val borde = if (P.card != null && P.luz == 1) Modifier.border(1.dp, Color(0x59FFFFFF), CircleShape) else Modifier
     val m = Notice.now
     var last by remember { mutableStateOf<Notice.Msg?>(null) }
     if (m != null) last = m
@@ -266,7 +269,7 @@ fun NoticePill(modifier: Modifier, bottom: Dp) {
     val s = last ?: return
     Row(
         modifier.padding(bottom = bottom).padding(horizontal = 16.dp).graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 24.dp.toPx() }
-            .semantics { liveRegion = LiveRegionMode.Polite }.clip(CircleShape).background(p.ink).padding(start = 16.dp, end = if (s.action != null) 6.dp else 16.dp).height(44.dp),
+            .semantics { liveRegion = LiveRegionMode.Polite }.clip(CircleShape).background(p.ink).then(borde).padding(start = 16.dp, end = if (s.action != null) 6.dp else 16.dp).height(44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (s.busy) { Orbit(p.bg); Spacer(Modifier.width(10.dp)) }

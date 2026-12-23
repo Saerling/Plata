@@ -115,7 +115,7 @@ class FondoTest(private val f: Int, private val th: String, private val scr: Str
         fun toca(d: String) { rule.onNodeWithContentDescription(d).performTouchInput { down(center) }; cuadros(1); rule.onNodeWithContentDescription(d).performTouchInput { up() } }
         cuadros(18); desliza(-560f); cuadros(34)
         desliza(-420f); cuadros(30)
-        toca("Plan"); cuadros(32); toca("Estadísticas"); cuadros(32); toca("Buscar"); cuadros(32)
+        toca("Plan"); cuadros(26); desliza(-420f); cuadros(28); toca("Estadísticas"); cuadros(32); toca("Buscar"); cuadros(32)
         toca("Inicio"); cuadros(28); toca("Ajustes"); cuadros(40)
     }
 }

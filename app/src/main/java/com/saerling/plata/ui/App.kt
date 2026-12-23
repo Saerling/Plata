@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -133,9 +134,12 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
     val layers = remember { Layers() }
     val bars = LocalView.current
     CompositionLocalProvider(LocalHide provides s.settings.hideAmounts, LocalLayers provides layers) {
+        // La luz se sosiega sola al dejar la portada, sin recomponer la pantalla.
+        val meta = if (tab == Tab.HOME && cover || !s.loaded || !s.settings.onboarded) 0f else 1f
+        remember { luzCalma = meta }
         if (p.luz != 0) {
-            val c by animateFloatAsState(if (tab == Tab.HOME && cover || !s.loaded || !s.settings.onboarded) 0f else 1f, tween(420), label = "calma")
-            SideEffect { luzCalma = c }
+            LaunchedEffect(meta) { if (quieto()) luzCalma = meta else androidx.compose.animation.core.Animatable(luzCalma).animateTo(meta, tween(420)) { luzCalma = value } }
+            LaunchedEffect(Unit) { luzCorre() }
         }
         Box(Modifier.fillMaxSize().fondo().trackTouch()) {
             // Mientras carga se ve la misma portada, sin cifras: nada de «$0» por un instante.

@@ -312,13 +312,13 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
                         val t = if (future || v == 0L) 0f else 0.18f + 0.82f * (v.toFloat() / max)
                         Box(
                             Modifier.weight(1f).height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                                .background(if (t == 0f) p.surface2.copy(alpha = p.surface2.alpha * if (future) 0.4f else 1f) else p.ink.copy(alpha = t))
+                                .background(if (t == 0f) p.surface2.copy(alpha = p.surface2.alpha * if (future) 0.4f else 1f) else p.ink.copy(alpha = calor(t, p.dark)))
                                 .then(if (i == todayIdx) Modifier.border(1.5.dp, p.label, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(java.util.Calendar.getInstance().apply { timeInMillis = start + i * Dates.DAY + Dates.DAY / 2 }.get(java.util.Calendar.DAY_OF_MONTH).toString(),
                                 style = T.axis,
-                                color = if (t > 0.55f) p.bg else if (t > 0f) p.ink else p.muted)
+                                color = if (t > (if (p.dark) 0.32f else 0.55f)) (if (p.luz == 1) Color(0xFF060B26) else if (p.dark) Color(0xFF14161C) else p.bg) else if (t > 0f) p.ink else p.muted)
                         }
                     }
                 }
@@ -347,3 +347,6 @@ fun Pairs(values: List<Pair<Float, Float>>, modifier: Modifier) {
         }
     }
 }
+
+/** En oscuro se salta el gris medio, donde no se lee ni el número claro ni el oscuro. */
+private fun calor(t: Float, dark: Boolean) = if (!dark || t <= 0.32f) t else 0.46f + (t - 0.32f) / 0.68f * 0.54f
