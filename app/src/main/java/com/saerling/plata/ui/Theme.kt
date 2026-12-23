@@ -51,9 +51,9 @@ var Fondo = 0
 /** Lo que va directo sobre la luz de día. */
 val Luz = Palette(
     true, bg = Color(0xFF101C4A), surface = Color(0xCC1C2D69), surface2 = Color(0x29FFFFFF), line = Color(0x26FFFFFF),
-    ink = Color(0xFFFFFFFF), muted = Color(0xFFCAD5F7), faint = Color(0xFFB7C4EE),
+    ink = Color(0xFFFFFFFF), muted = Color(0xFFCAD5F7), faint = Color(0xFFC6D1F6),
     brand = Color(0xFFAFC5FF), brandSoft = Color(0x33AFC5FF),
-    good = Color(0xFF86E3B3), expense = Color(0xFFFFAFA5), warn = Color(0xFFF7CD82),
+    good = Color(0xFF86E3B3), expense = Color(0xFFFFB4AB), warn = Color(0xFFF7CD82),
     label = Color(0xFFFFC4A3), food = Color(0xFFF3BD72), bus = Color(0xFF8FB0FF), dock = Color(0xFA182860),
     luz = 1, glass = true, solid = Color(0xFF1B2B65),
 )
@@ -125,7 +125,7 @@ object T {
 private fun sobreLuz(q: Palette): Palette = when {
     Fondo == 0 -> q
     q === Light -> if (Fondo == 1) Luz else Luz.copy(card = Light)
-    q === Dark -> Dark.copy(luz = 2, glass = true, surface = Color(0xD917181D), solid = Color(0xFF17181D), surface2 = Color(0x24FFFFFF), line = Color(0x1FFFFFFF), muted = Color(0xFFB4B3B0), faint = Color(0xFF9D9C99),
+    q === Dark -> Dark.copy(luz = 2, glass = true, surface = Color(0xD917181D), solid = Color(0xFF17181D), surface2 = Color(0x24FFFFFF), line = Color(0x1FFFFFFF), muted = Color(0xFFB4B3B0), faint = Color(0xFFA9A8A5),
         card = if (Fondo == 2) Dark else null)
     else -> Nord.copy(luz = 3, glass = true, surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF), muted = Color(0xFFD8DEE9), faint = Color(0xFFD2D9E5),
         brand = Color(0xFF9AD0DF), good = Color(0xFFB4CF9D), expense = Color(0xFFF0B1B7), label = Color(0xFFEBB5A2), bus = Color(0xFF9DBBDA),

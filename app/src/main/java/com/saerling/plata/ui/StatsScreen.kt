@@ -349,4 +349,4 @@ fun Pairs(values: List<Pair<Float, Float>>, modifier: Modifier) {
 }
 
 /** En oscuro se salta el gris medio, donde no se lee ni el número claro ni el oscuro. */
-private fun calor(t: Float, dark: Boolean) = if (!dark || t <= 0.32f) t else 0.46f + (t - 0.32f) / 0.68f * 0.54f
+private fun calor(t: Float, dark: Boolean) = if (!dark) t else if (t <= 0.32f) t * 0.75f else 0.5f + (t - 0.32f) / 0.68f * 0.5f
