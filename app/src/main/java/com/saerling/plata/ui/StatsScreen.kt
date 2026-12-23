@@ -124,7 +124,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                 Column {
                     // Composición de todo el gasto en una sola barra.
                     Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        byCat.take(8).forEach { (c, v) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(1f)).fillMaxSize().background(Color(c.color))) }
+                        byCat.take(8).forEach { (c, v) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(1f)).fillMaxSize().background(tono(c.color))) }
                         val rest = total - byCat.take(8).sumOf { it.second }
                         if (rest > 0) Box(Modifier.weight(rest.toFloat()).fillMaxSize().background(p.surface2))
                     }
@@ -134,7 +134,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                             val cap = if (range <= 1) budgets[c.name] ?: 0 else 0
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(c.color)))
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(tono(c.color)))
                                     Spacer(Modifier.width(8.dp))
                                     Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f), maxLines = 1)
                                     Text(if (total > 0) "${v * 100 / total} %" else "", style = T.mono, color = p.muted)
@@ -144,7 +144,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                                 Spacer(Modifier.height(6.dp))
                                 // Con tope: la barra mide contra el tope y la marca es el tope. Sin tope: contra la categoría más grande.
                                 val frac = if (cap > 0) v.toFloat() / cap else v.toFloat() / byCat.first().second.coerceAtLeast(1)
-                                CapBar(frac, if (cap > 0 && v > cap) p.expense else Color(c.color), cap > 0)
+                                CapBar(frac, if (cap > 0 && v > cap) p.expense else tono(c.color), cap > 0)
                                 if (cap > 0) Text(if (v <= cap) "Quedan ${money(cap - v, hide)} de ${money(cap, hide)}" else "${money(v - cap, hide)} por encima del tope de ${money(cap, hide)}",
                                     style = T.small, color = if (v > cap) p.expense else p.muted, modifier = Modifier.padding(top = 4.dp))
                             }
@@ -278,12 +278,12 @@ private fun Cumulative(cur: LongArray, prev: LongArray?, todayIdx: Int, modifier
             drawPath(line, p.ink, style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         val li = shown.size - 1
-        drawCircle(p.surface, 4.dp.toPx(), Offset(x(li), y(shown[li])))
+        drawCircle(p.solid, 4.dp.toPx(), Offset(x(li), y(shown[li])))
         drawCircle(p.ink, 4.dp.toPx(), Offset(x(li), y(shown[li])), style = Stroke(2.dp.toPx()))
     }
 }
 
-/** Calendario del periodo: cada día un cuadro, más oscuro mientras más gastaste; hoy con borde. */
+/** Calendario del periodo: cada día un cuadro, más claro mientras más gastaste; hoy con borde. */
 @Composable
 private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
     val p = P
@@ -306,13 +306,13 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
                         val t = if (future || v == 0L) 0f else 0.18f + 0.82f * (v.toFloat() / max)
                         Box(
                             Modifier.weight(1f).height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                                .background(if (t == 0f) p.surface2.copy(alpha = if (future) 0.4f else 1f) else p.ink.copy(alpha = t))
+                                .background(if (t == 0f) p.surface2.copy(alpha = p.surface2.alpha * if (future) 0.4f else 1f) else p.ink.copy(alpha = calor(t)))
                                 .then(if (i == todayIdx) Modifier.border(1.5.dp, p.label, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(java.util.Calendar.getInstance().apply { timeInMillis = start + i * Dates.DAY + Dates.DAY / 2 }.get(java.util.Calendar.DAY_OF_MONTH).toString(),
                                 style = T.axis,
-                                color = if (t > 0.55f) p.bg else if (t > 0f) p.ink else p.muted)
+                                color = if (t > 0.32f) Tinto else if (t > 0f) p.ink else p.muted)
                         }
                     }
                 }
@@ -341,3 +341,6 @@ fun Pairs(values: List<Pair<Float, Float>>, modifier: Modifier) {
         }
     }
 }
+
+/** Se salta el gris medio, donde no se lee ni el número claro ni el oscuro. */
+private fun calor(t: Float) = if (t <= 0.32f) t * 0.75f else 0.5f + (t - 0.32f) / 0.68f * 0.5f

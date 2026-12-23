@@ -43,17 +43,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Kind
@@ -103,18 +96,8 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             val o = list.firstVisibleItemScrollOffset
             if (list.firstVisibleItemIndex == 0 && o > 0 && o < coverPx - headPx - 1f) { if (o < coverPx * 0.3f) list.scrollToItem(0) else list.scrollToItem(1, -headPx.toInt()) }
         }
-        if (headBlue) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
         LazyColumn(
-            Modifier.fillMaxSize().drawBehind {
-                val y = coverPx - gone()
-                // Ya abajo, el fondo es el de la app: no se pinta dos veces.
-                if (y > 0f && y < size.height) {
-                    val fade = 72.dp.toPx()
-                    drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), y, y + fade), Offset(0f, y), Size(size.width, fade))
-                    val y1 = y + fade
-                    if (y1 < size.height) drawRect(p.bg, Offset(0f, y1), Size(size.width, size.height - y1))
-                }
-            },
+            Modifier.fillMaxSize(),
             list, contentPadding = PaddingValues(bottom = 96.dp + nav), flingBehavior = settle,
         ) {
             item(key = "cover") {
@@ -134,7 +117,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
                         else -> null
                     }
                     Row(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + nav).clip(CircleShape).then(if (waiting != null) Modifier.background(Color(0x2EFFFFFF)) else Modifier)
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + nav).clip(CircleShape).then(if (waiting != null) Modifier.background(p.bg.copy(alpha = 0.5f)) else Modifier)
                             .clickable(role = Role.Button, onClickLabel = "Ver lo que sigue") { scope.launch { if (waiting != null && list.layoutInfo.totalItemsCount > 1) { list.animateScrollToItem(2 + (if (pending.isEmpty()) 0 else (if (update != null) 1 else 0) + (if (!access) 1 else 0)), -headPx.toInt()) } else below() } }
                             .height(44.dp).padding(start = if (waiting != null) 16.dp else 12.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -180,8 +163,8 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
 
         // Arriba, siempre en el mismo sitio: ocultar montos, preguntar y ajustes.
         val t by animateFloatAsState(if (headBlue) 1f else 0f, spring(stiffness = 500f), label = "head")
-        val c = lerp(p.ink, Color.White, t)
-        Box(Modifier.fillMaxWidth().height(top + 80.dp).graphicsLayer { alpha = 1f - t }.background(Brush.verticalGradient(0f to p.bg, 0.68f to p.bg, 1f to p.bg.copy(alpha = 0f))))
+        val c = p.ink
+        Velo(top + 60.dp) { 1f - t }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = top + 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.graphicsLayer { alpha = 1f - t; val z = 0.6f + 0.4f * (1f - t); scaleX = z; scaleY = z }) {
                 Mark(36.dp, if (headBlue) null else ({ scope.launch { toCover() } }))
@@ -212,14 +195,6 @@ private class CoverSettle(private val list: LazyListState, private val normal: F
             if (abs(d - scrollBy(d)) > 0.5f) cancelAnimation()
         }
         return 0f
-    }
-}
-
-/** El ícono de Plata en pequeño: el signo sobre su luz. */
-@Composable
-fun Mark(size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Volver a la portada" } else Modifier), contentAlignment = Alignment.Center) {
-        Sign(size * 0.66f, Color.White)
     }
 }
 

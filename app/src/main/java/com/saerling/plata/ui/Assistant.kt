@@ -120,7 +120,7 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, close: () -> Unit, onSma
             }
         }
         Box(Modifier.padding(12.dp)) {
-            Field(input, { input = it }, "Pregunta sobre tu dinero…", bg = if (p.dark) p.surface2 else p.surface, onSend = { ask(input) }) {
+            Field(input, { input = it }, "Pregunta sobre tu dinero…", bg = p.surface, onSend = { ask(input) }) {
                 IconBtn(Ico.Mic, "Dictar pregunta") { a.voice { ask(it) } }
                 Box(Modifier.padding(4.dp)) { IconBtn(Ico.Send, "Enviar", tint = p.bg, bg = p.ink, size = 40.dp) { ask(input) } }
             }

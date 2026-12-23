@@ -68,6 +68,20 @@ class CapturasTest {
         rule.onNodeWithText("¿Y si gasto…?").assertIsDisplayed()
         rule.onNodeWithContentDescription("Volver a la portada").assertHasClickAction()
     }
+    /** Al bajar, el título pequeño queda sobre la misma luz y la lista se desvanece debajo, sin corte. */
+    @Test fun planPlegado() {
+        shot("28-plan-plegado") { App(it, NoActions, initialTab = Tab.PLAN) }
+        rule.onRoot().performTouchInput { swipe(Offset(500f, 1700f), Offset(500f, 900f), 600) }
+        repeat(10) { rule.mainClock.advanceTimeBy(200) }
+        rule.onRoot().captureRoboImage("build/capturas/28-plan-plegado.png")
+    }
+    /** A medio deslizar, la fila de vidrio tapa la acción que hay debajo. */
+    @Test fun filaDeslizada() {
+        shot("29-fila-deslizada") { App(it, NoActions, initialTab = Tab.SEARCH) }
+        rule.onNodeWithText("Uber").performTouchInput { down(center); repeat(12) { moveBy(Offset(30f, 0f), 16) } }
+        repeat(4) { rule.mainClock.advanceTimeBy(100) }
+        rule.onRoot().captureRoboImage("build/capturas/29-fila-deslizada.png")
+    }
     @Test fun inicio() = shot("01-inicio") { App(it, NoActions, startBelow = true) }
     @Test fun inicioOscuro() = shot("02-inicio-oscuro", theme = noche) { App(it, NoActions, startBelow = true) }
     @Config(qualifiers = "w411dp-h3000dp-mdpi") @Test fun inicioEntero() = shot("21-inicio-entero") { App(it, NoActions, startBelow = true) }
@@ -77,6 +91,7 @@ class CapturasTest {
     @Test fun estadisticas() = shot("04-estadisticas") { App(it, NoActions, initialTab = Tab.STATS) }
     @Test fun estadisticasOscuro() = shot("05-estadisticas-oscuro", theme = noche) { App(it, NoActions, initialTab = Tab.STATS) }
     @Config(qualifiers = "w411dp-h2600dp-mdpi") @Test fun estadisticasEntero() = shot("24-estadisticas-entero") { App(it, NoActions, initialTab = Tab.STATS) }
+    @Config(qualifiers = "w411dp-h2600dp-mdpi") @Test fun estadisticasNord() = shot("30-estadisticas-nord", theme = ThemeMode.NORD) { App(it, NoActions, initialTab = Tab.STATS) }
     @Test fun buscar() = shot("06-buscar") { App(it, NoActions, initialTab = Tab.SEARCH) }
     @Test fun asistente() = shot("07-asistente") { App(it, NoActions, overlay = Overlay.Ask("¿Puedo gastar $80.000 hoy?")) }
     @Test fun registro() = shot("08-registro") { App(it, NoActions, startBelow = true, overlay = Overlay.Add(text = "almuerzo 18000\nuber 12.500 ayer\n+ venta 120k")) }

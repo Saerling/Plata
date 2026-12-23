@@ -116,7 +116,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
                 { Item(Ico.Swipe, "Hacia la izquierda", st.swipeLeft.label) { ask = Ask.LEFT } })
             item(key = "look") {
                 SectionTitle("Apariencia")
-                Segmented(listOf("Sistema", "Claro", "Oscuro", "Nord"), st.theme.ordinal) { i -> a.settings { it.copy(theme = ThemeMode.entries[i]) } }
+                Segmented(listOf("Sistema", "Día", "Noche", "Nord"), st.theme.ordinal) { i -> a.settings { it.copy(theme = ThemeMode.entries[i]) } }
             }
             group("Privacidad", null,
                 { ToggleRow("Ocultar montos", "También desde el ojo en Inicio.", st.hideAmounts, Ico.EyeOff) { v -> a.settings { it.copy(hideAmounts = v) } } },

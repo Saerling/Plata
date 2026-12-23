@@ -10,6 +10,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -23,45 +25,54 @@ import com.saerling.plata.R
 import com.saerling.plata.data.ThemeMode
 
 /**
- * Blanco y negro (crema de día, negro puro de noche) y un solo acento: el azul de la luz del ícono, para lo que se toca o está encendido.
- * Verde, rojo y ámbar dicen algo (vas bien, te pasaste, ojo); terracota para las etiquetas. Nada de neón.
+ * La misma luz detrás de toda la app: azul de día, casi negra de noche, gris en Nord. Encima, texto claro y tarjetas de vidrio mate.
+ * Verde, rojo y ámbar dicen algo (vas bien, te pasaste, ojo); durazno para las etiquetas. Nada de neón.
+ * Cada color de texto da 4,5 o más sobre el punto más claro de la luz: si cambias uno, vuelve a medirlo.
  */
 @Immutable
 data class Palette(
-    val dark: Boolean,
-    val bg: Color, val surface: Color, val surface2: Color, val line: Color,
+    /** Qué luz pinta el fondo. */
+    val luz: Luz,
+    /** Color liso para lo que flota y para la letra sobre botones claros. */
+    val bg: Color,
+    /** Vidrio de las tarjetas, y el mismo tono sin transparencia para lo que tapa algo. */
+    val surface: Color, val solid: Color,
+    val surface2: Color, val line: Color,
     val ink: Color, val muted: Color, val faint: Color,
-    val brand: Color, val brandSoft: Color,
+    val brand: Color, val brandSoft: Color, val on: Color,
     val good: Color, val expense: Color, val warn: Color,
     val label: Color, val food: Color, val bus: Color, val dock: Color,
 )
 
-val Light = Palette(
-    false, bg = Color(0xFFF4F2EC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFE9E5DA), line = Color(0xFFE3DFD4),
-    ink = Color(0xFF17150F), muted = Color(0xFF66625A), faint = Color(0xFF7A766C),
-    brand = Color(0xFF1F4FD8), brandSoft = Color(0xFFE1E8FB),
-    good = Color(0xFF237A4B), expense = Color(0xFFB04538), warn = Color(0xFF8A5D0C),
-    label = Color(0xFFA54E22), food = Color(0xFFB5772A), bus = Color(0xFF3563C9), dock = Color(0xFAFAF8F3),
+val Day = Palette(
+    Luz.DIA, bg = Color(0xFF101C4A), surface = Color(0xCC1C2D69), solid = Color(0xFF1B2B65), surface2 = Color(0x29FFFFFF), line = Color(0x26FFFFFF),
+    ink = Color(0xFFFFFFFF), muted = Color(0xFFCAD5F7), faint = Color(0xFFC6D1F6),
+    brand = Color(0xFFAFC5FF), brandSoft = Color(0x33AFC5FF), on = Color(0xFF5F84FA),
+    good = Color(0xFF86E3B3), expense = Color(0xFFFFB4AB), warn = Color(0xFFF7CD82),
+    label = Color(0xFFFFC4A3), food = Color(0xFFF3BD72), bus = Color(0xFF8FB0FF), dock = Color(0xFA182860),
 )
 
-val Dark = Palette(
-    true, bg = Color(0xFF000000), surface = Color(0xFF141416), surface2 = Color(0xFF242428), line = Color(0xFF242428),
-    ink = Color(0xFFF3F1EC), muted = Color(0xFF9C9A94), faint = Color(0xFF85837D),
-    brand = Color(0xFF8AA9FF), brandSoft = Color(0xFF16224A),
+val Night = Palette(
+    Luz.NOCHE, bg = Color(0xFF000000), surface = Color(0xD917181D), solid = Color(0xFF17181D), surface2 = Color(0x24FFFFFF), line = Color(0x1FFFFFFF),
+    ink = Color(0xFFF3F1EC), muted = Color(0xFFB4B3B0), faint = Color(0xFFA9A8A5),
+    brand = Color(0xFF8AA9FF), brandSoft = Color(0xFF16224A), on = Color(0xFF3F6BF0),
     good = Color(0xFF4CC38A), expense = Color(0xFFEE7B6F), warn = Color(0xFFE2A94A),
     label = Color(0xFFD98B5F), food = Color(0xFFDDA04F), bus = Color(0xFF6E93E6), dock = Color(0xFA1C1C20),
 )
 
 /** Nord, opcional. */
 val Nord = Palette(
-    true, bg = Color(0xFF2E3440), surface = Color(0xFF3B4252), surface2 = Color(0xFF4C566A), line = Color(0xFF4C566A),
-    ink = Color(0xFFECEFF4), muted = Color(0xFFC3CBD9), faint = Color(0xFFAAB4C5),
-    brand = Color(0xFF88C0D0), brandSoft = Color(0xFF3F5566),
-    good = Color(0xFFA3BE8C), expense = Color(0xFFE39AA1), warn = Color(0xFFEBCB8B),
-    label = Color(0xFFE0A48F), food = Color(0xFFEBCB8B), bus = Color(0xFF81A1C1), dock = Color(0xFA434C5E),
+    Luz.NORD, bg = Color(0xFF2E3440), surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF),
+    ink = Color(0xFFECEFF4), muted = Color(0xFFD8DEE9), faint = Color(0xFFD2D9E5),
+    brand = Color(0xFF9AD0DF), brandSoft = Color(0xFF3F5566), on = Color(0xFF3F6BF0),
+    good = Color(0xFFB4CF9D), expense = Color(0xFFF0B1B7), warn = Color(0xFFEBCB8B),
+    label = Color(0xFFEBB5A2), food = Color(0xFFEBCB8B), bus = Color(0xFF9DBBDA), dock = Color(0xFA434C5E),
 )
 
-val LocalP = staticCompositionLocalOf { Light }
+/** Letra oscura sobre algo claro: emojis en su disco, días muy gastados del calendario. */
+val Tinto = Color(0xFF0B1230)
+
+val LocalP = staticCompositionLocalOf { Day }
 val P: Palette @Composable get() = LocalP.current
 
 /** Geist (OFL, Vercel): una sola fuente variable de 165 KB para filas, botones y datos. */
@@ -102,8 +113,18 @@ object T {
 
 @Composable
 fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    val p = when (mode) { ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Dark else Light; ThemeMode.LIGHT -> Light; ThemeMode.DARK -> Dark; ThemeMode.NORD -> Nord }
+    val p = when (mode) { ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Night else Day; ThemeMode.LIGHT -> Day; ThemeMode.DARK -> Night; ThemeMode.NORD -> Nord }
     val tinta = remember(p) { Tinta(p.ink) }
     val sel = remember(p) { TextSelectionColors(p.brand, p.brand.copy(alpha = 0.25f)) }
     CompositionLocalProvider(LocalP provides p, LocalIndication provides tinta, LocalTextSelectionColors provides sel, content = content)
+}
+
+/** El color de una categoría, aclarado sobre el azul para que se distinga. */
+@Composable
+fun tono(c: Long) = if (P.luz == Luz.DIA) remember(c) { claro(Color(c)) } else Color(c)
+
+private fun claro(c: Color): Color {
+    var k = 0f
+    while (k < 0.6f) { val x = lerp(c, Color.White, k); if (x.luminance() >= 0.26f) return x; k += 0.06f }
+    return lerp(c, Color.White, 0.6f)
 }

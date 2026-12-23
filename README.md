@@ -11,10 +11,10 @@ Finanzas personales que se anotan solas. Pagas con tu banco, llega la notificaci
 - **Buscar** con filtros por periodo, estado, tipo, recurrentes y categorías.
 - **Asistente local**: responde con tus números («¿puedo gastar $80.000 hoy?», «¿cuánto gasté en restaurantes los últimos 3 meses?»).
 - **Gestos**: desliza un movimiento para repetirlo o borrarlo (se elige en Ajustes) y mantenlo presionado para ver su detalle. Borrar se puede deshacer.
-- Widget, botón de ajustes rápidos, accesos directos, ocultar montos, bloqueo con huella, tema claro, oscuro o Nord, exportar CSV/JSON e importar sin repetir lo que ya está.
+- Widget, botón de ajustes rápidos, accesos directos, ocultar montos, bloqueo con huella, tema de día, de noche o Nord, exportar CSV/JSON e importar sin repetir lo que ya está.
 
 ## Diseño
-Al abrir, una portada de luz azul con el signo de Plata: una moneda cortada que se cierra, abre los ojos y dice lo último que pasó. Debajo, crema de día y negro puro de noche. Lo corto crece donde se toca y lo largo abre pantalla completa. Nada se anima en bucle, y se respeta «Quitar animaciones». Letras Instrument Serif y Geist; íconos de línea de [Lucide](https://lucide.dev) (licencia en `docs/`).
+Al abrir, una portada de luz azul con el signo de Plata: una moneda cortada que se cierra, abre los ojos y dice lo último que pasó. Esa misma luz sigue quieta detrás de todas las pantallas: azul de día, casi negra de noche y gris en Nord, con tarjetas de vidrio mate encima. Lo corto crece donde se toca y lo largo abre pantalla completa. Nada se anima en bucle, y se respeta «Quitar animaciones». Letras Instrument Serif y Geist; íconos de línea de [Lucide](https://lucide.dev) (licencia en `docs/`).
 
 ## Conectar con Claude (opcional, apagado)
 En Ajustes → Conectar con Claude. Plata crea una clave que no sale del teléfono salvo para identificarse por HTTPS y sube una copia a una base privada en Neon (`nube/index.mjs`). Esa función solo escribe o borra: nunca devuelve datos, y rechaza teléfonos sin autorizar.

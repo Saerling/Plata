@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -107,11 +108,10 @@ fun Modifier.press(onClick: () -> Unit): Modifier {
 /** Tarjeta: lo que se lee. Radio 20, margen 16. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val p = P
     val base = if (onClick != null) modifier.press(onClick) else modifier
     val shape = RoundedCornerShape(20.dp)
     // Recortar cuesta en cada cuadro: solo donde las filas llegan al borde.
-    Box((if (pad == 0.dp) base.clip(shape).background(p.surface) else base.background(p.surface, shape)).then(if (p.dark) Modifier else Modifier.border(1.dp, p.line, shape)).padding(pad)) { content() }
+    Box((if (pad == 0.dp) base.clip(shape).background(p.surface) else base.background(p.surface, shape)).border(1.dp, p.line, shape).padding(pad)) { content() }
 }
 
 @Composable
@@ -164,8 +164,9 @@ fun Bar(pct: Float, color: Color, height: Dp = 6.dp) {
 
 @Composable
 fun CatDot(c: Category, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(Color(c.color).copy(alpha = if (P.dark) 0.24f else 0.18f)), contentAlignment = Alignment.Center) {
-        Text(c.emoji, style = TextStyle(fontSize = (size.value * 0.42f).sp))
+    // El disco va claro: los emojis oscuros se pierden sobre la luz.
+    Box(Modifier.size(size).clip(CircleShape).background(lerp(Color(c.color), Color.White, 0.55f).copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
+        Text(c.emoji, style = TextStyle(fontSize = (size.value * 0.42f).sp), color = Tinto)
     }
 }
 
@@ -180,7 +181,7 @@ fun Bubble(icon: ImageVector, tint: Color = P.ink, bg: Color = P.surface2, size:
 fun TxRow(t: Tx, cat: Category, onHold: () -> Unit, onClick: () -> Unit) {
     val p = P; val v = LocalView.current
     Row(
-        Modifier.fillMaxWidth().background(p.surface).combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { Vibra.elige(v); onHold() }, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { Vibra.elige(v); onHold() }, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CatDot(cat)
@@ -230,10 +231,10 @@ fun Swipeable(right: SwipeDo?, left: SwipeDo?, content: @Composable () -> Unit) 
         val act = if (side > 0) right else if (side < 0) left else null
         if (act != null) Row(Modifier.matchParentSize().background(if (past) act.color else p.surface2).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (side > 0) Arrangement.Start else Arrangement.End) {
-            val c = if (past) (if (p.dark) Color.Black else Color.White) else p.muted
+            val c = if (past) Tinto else p.muted
             Icon(act.icon, act.label, Modifier.size(22.dp), c)
         }
-        Box(Modifier.graphicsLayer { translationX = x.value }) { content() }
+        Box(Modifier.graphicsLayer { translationX = x.value }.then(if (side != 0) Modifier.background(p.solid) else Modifier)) { content() }
     }
 }
 
@@ -245,7 +246,11 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, leading: String? 
         Modifier.clip(CircleShape).background(if (selected) p.ink else p.surface2).clickable(role = Role.Button) { Vibra.elige(v); onClick() }.semantics { this.selected = selected }.height(32.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) { Text(leading, style = T.small); Spacer(Modifier.width(6.dp)) }
+        if (leading != null) {
+            if (!selected) Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xD9FFFFFF)), contentAlignment = Alignment.Center) { Text(leading, style = T.small.copy(fontSize = 12.sp), color = Tinto) }
+            else Text(leading, style = T.small)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(text, style = T.smallM, color = if (selected) p.bg else p.ink, maxLines = 1)
     }
 }
@@ -311,7 +316,7 @@ private object Pesos : VisualTransformation {
 fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, style: TextStyle = T.body, minLines: Int = 1, number: Boolean = false, pesos: Boolean = false, center: Boolean = false, bg: Color? = null,
           onSend: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val p = P
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg ?: if (p.dark) p.surface2 else p.surface).heightIn(min = 48.dp).padding(start = 18.dp, end = if (trailing == null) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg ?: p.surface).heightIn(min = 48.dp).padding(start = 18.dp, end = if (trailing == null) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
             if (value.isEmpty()) Text(hint, style = style, color = p.faint, textAlign = if (center) TextAlign.Center else null, modifier = Modifier.fillMaxWidth())
             BasicTextField(value, onChange, textStyle = style.copy(color = p.ink, textAlign = if (center) TextAlign.Center else TextAlign.Unspecified), cursorBrush = SolidColor(p.brand), minLines = minLines, singleLine = number || pesos || onSend != null,
@@ -367,9 +372,9 @@ fun Screen(title: String, sub: String? = null, onBack: (() -> Unit)? = null, sta
             content()
         }
         val a by animateFloatAsState(if (folded) 1f else 0f, spring(stiffness = 500f), label = "fold")
-        // Barra de vidrio mate: aparece con el título pequeño cuando el grande ya pasó.
-        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.background(p.bg.copy(alpha = 0.985f)).drawBehind { drawRect(p.line, Offset(0f, size.height - 1f), Size(size.width, 1f)) }
-            .padding(top = top), contentAlignment = Alignment.Center) { if (folded || a > 0.01f) Text(title, style = T.sheet.copy(fontSize = 20.sp), maxLines = 1) }
+        // Al bajar, el título grande pasa a uno pequeño y fijo, sobre la misma luz.
+        Velo(top + 54.dp) { a }
+        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.padding(top = top), contentAlignment = Alignment.Center) { if (folded || a > 0.01f) Text(title, style = T.sheet.copy(fontSize = 20.sp), maxLines = 1) }
         if (onBack != null) Box(Modifier.padding(start = 8.dp, top = top + 2.dp)) { IconBtn(Ico.Back, "Volver", onClick = onBack) }
     }
 }

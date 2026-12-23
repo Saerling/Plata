@@ -2,6 +2,7 @@ package com.saerling.plata.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -29,7 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -124,22 +124,25 @@ sealed interface Overlay {
 /** Pantalla raíz. [overlay] permite abrir directo un panel (desde el widget, un atajo o una notificación); [now] cambia al volver a la app. */
 @Composable
 fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? = null, update: Release? = null, now: Long = remember { System.currentTimeMillis() },
-        startBelow: Boolean = false, onLightBars: (Boolean) -> Unit = {}, onOverlay: (Overlay?) -> Unit = {}) {
+        startBelow: Boolean = false, onOverlay: (Overlay?) -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var homeAgain by remember { mutableIntStateOf(0) }
-    /** ¿Se ve la portada azul? De eso depende el color de la barra y de los íconos del sistema. */
+    /** ¿Se ve la portada? De eso dependen la fuerza de la luz y la barra. */
     var cover by remember { mutableStateOf(initialTab == Tab.HOME && !startBelow) }
     val p = P
     val layers = remember { Layers() }
     val bars = LocalView.current
     CompositionLocalProvider(LocalHide provides s.settings.hideAmounts, LocalLayers provides layers) {
-        Box(Modifier.fillMaxSize().background(p.bg).trackTouch()) {
+        // La luz es plena en la portada y se sosiega donde hay que leer, sin recomponer la pantalla.
+        val portada = !s.loaded || !s.settings.onboarded || tab == Tab.HOME && cover && layers.list.none { it.full }
+        val calma = if (portada) 0f else 1f
+        remember { luzCalma = calma }
+        LaunchedEffect(calma) { if (quieto()) luzCalma = calma else Animatable(luzCalma).animateTo(calma, tween(420)) { luzCalma = value } }
+        LaunchedEffect(Unit) { luzCorre() }
+        Box(Modifier.fillMaxSize().fondo().trackTouch()) {
             // Mientras carga se ve la misma portada, sin cifras: nada de «$0» por un instante.
-            if (!s.loaded) { SideEffect { onLightBars(false) }; Box(Modifier.fillMaxSize().light()) { Cover(null, null, 0L, false) }; return@Box }
-            if (!s.settings.onboarded) { SideEffect { onLightBars(false) }; Onboarding(a); NoticePill(Modifier.align(Alignment.BottomCenter), 96.dp); return@Box }
-            val blue = tab == Tab.HOME && cover && layers.list.none { it.full }
-            SideEffect { onLightBars(!blue && !p.dark) }
-
+            if (!s.loaded) { Cover(null, null, 0L, false); return@Box }
+            if (!s.settings.onboarded) { Onboarding(a); NoticePill(Modifier.align(Alignment.BottomCenter), 96.dp); return@Box }
             val base = if (layers.list.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}
             Box(Modifier.fillMaxSize().then(base)) {
                 val keep = rememberSaveableStateHolder()
@@ -212,11 +215,10 @@ fun Dock(tab: Tab, onCover: Boolean, modifier: Modifier, onTab: (Tab) -> Unit, o
     val t by animateFloatAsState(if (onCover) 1f else 0f, tween(220), label = "dock")
     val ink = lerp(p.ink, Color.White, t)
     val glass = lerp(p.dock, Color(0x2EFFFFFF), t)
-    val edge = lerp(if (p.dark) Color(0x1FFFFFFF) else p.line, Color(0x40FFFFFF), t)
-    val shade = if (p.dark || onCover) 0.dp else 10.dp
+    val edge = lerp(Color(0x1FFFFFFF), Color(0x40FFFFFF), t)
     Row(modifier.navigationBarsPadding().padding(bottom = 12.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.shadow(shade, CircleShape, ambientColor = Color(0x33000000), spotColor = Color(0x33000000)).clip(CircleShape).background(glass).border(1.dp, edge, CircleShape).height(52.dp).padding(6.dp),
+            Modifier.clip(CircleShape).background(glass).border(1.dp, edge, CircleShape).height(52.dp).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Tab.entries.forEach { e ->
@@ -230,7 +232,7 @@ fun Dock(tab: Tab, onCover: Boolean, modifier: Modifier, onTab: (Tab) -> Unit, o
             }
         }
         Box(
-            Modifier.press { Vibra.elige(v); onAdd() }.shadow(shade, CircleShape, ambientColor = Color(0x33000000), spotColor = Color(0x33000000)).size(52.dp).clip(CircleShape)
+            Modifier.press { Vibra.elige(v); onAdd() }.size(52.dp).clip(CircleShape)
                 .background(lerp(p.ink, Color(0x2EFFFFFF), t)).border(1.dp, lerp(p.ink, Color(0x40FFFFFF), t), CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(Ico.Plus, "Agregar movimiento", tint = lerp(p.bg, Color.White, t)) }

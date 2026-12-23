@@ -29,10 +29,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -70,7 +69,9 @@ import com.saerling.plata.ui.Notice
 import com.saerling.plata.ui.Overlay
 import com.saerling.plata.ui.PillButton
 import com.saerling.plata.ui.PlataTheme
-import com.saerling.plata.ui.light
+import com.saerling.plata.ui.fondo
+import com.saerling.plata.ui.luzCalma
+import com.saerling.plata.ui.luzCorre
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -122,7 +123,6 @@ class MainActivity : ComponentActivity() {
         // Al recrearse o volver desde Recientes, Android entrega otra vez el mismo intent: sin esto se reabría el registro.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
         if (repo.settings().autoUpdate && Updater.due(this)) checkUpdate(manual = false)
-        val bars = WindowCompat.getInsetsController(window, window.decorView)
         setContent {
             val s by repo.state.collectAsStateWithLifecycle()
             // Plata pinta toda la pantalla: el fondo de la ventana solo sirve para abrir, después sería pintar dos veces cada cuadro.
@@ -132,8 +132,9 @@ class MainActivity : ComponentActivity() {
                     if (s.settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 if (s.settings.lock && !unlocked) {
-                    SideEffect { bars.isAppearanceLightStatusBars = false; bars.isAppearanceLightNavigationBars = false }
-                    Box(Modifier.fillMaxSize().light()) {
+                    remember { luzCalma = 0f }
+                    LaunchedEffect(Unit) { luzCorre() }
+                    Box(Modifier.fillMaxSize().fondo()) {
                         Cover(null, null, 0L, false)
                         PillButton("Desbloquear", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp), primary = false) { authenticate() }
                     }
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(pendingTx, s.loaded) {
                         if (pendingTx != 0L && s.loaded) { s.txs.firstOrNull { it.id == pendingTx }?.let { overlay = Overlay.Edit(it) }; pendingTx = 0L }
                     }
-                    App(s, actions, overlay = overlay, update = update, now = now, onLightBars = { bars.isAppearanceLightStatusBars = it; bars.isAppearanceLightNavigationBars = it }, onOverlay = { overlay = it })
+                    App(s, actions, overlay = overlay, update = update, now = now, onOverlay = { overlay = it })
                 }
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -47,11 +48,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import com.saerling.plata.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,27 +77,93 @@ private val grain: ImageBitmap by lazy(LazyThreadSafetyMode.NONE) {
     android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-/** Cuánto se ha deslizado la luz: pasa una sola vez por apertura, y la portada de carga y la de Inicio comparten el mismo punto. */
-private var drift = 0f
+/** Las tres caras de la misma luz. */
+enum class Luz(val base: Color, private val gain: FloatArray, private val lift: FloatArray, val grano: Float) {
+    DIA(Color(0xFF070D33), floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f), 1f),
+    /** Lo oscuro llega a negro y del brillo queda un resplandor. */
+    NOCHE(Color.Black, floatArrayOf(0.42f, 0.45f, 0.52f), floatArrayOf(-5f, -9f, -37f), 0.6f),
+    /** La misma forma en los grises de Nord. */
+    NORD(Color(0xFF2E3440), floatArrayOf(0.24f, 0.28f, 0.26f), floatArrayOf(43.5f, 46.5f, 46f), 0.6f);
+
+    /** Tiñe y sosiega de una sola pasada: nada de velos encima. */
+    fun filtro(calma: Float): ColorFilter? {
+        val v = 0.48f * calma
+        if (this == DIA && v == 0f) return null
+        fun f(i: Int, b: Float) = gain[i] * (1f - v) to lift[i] * (1f - v) + b * 255f * v
+        val (r, r0) = f(0, base.red); val (g, g0) = f(1, base.green); val (b, b0) = f(2, base.blue)
+        return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(r, 0f, 0f, 0f, r0, 0f, g, 0f, 0f, g0, 0f, 0f, b, 0f, b0, 0f, 0f, 0f, 1f, 0f)))
+    }
+}
+
+/** Cuánto se sosiega la luz: 0 en la portada, 1 donde se lee. Se lee al dibujar: cambiarla no recompone nada. */
+var luzCalma by mutableFloatStateOf(0f)
+
+/** Cuánto se ha deslizado: pasa una sola vez por apertura y se queda quieta; después no gasta nada. */
+private var luzPaso by mutableFloatStateOf(0f)
+suspend fun luzCorre() {
+    if (quieto()) luzPaso = 1f
+    if (luzPaso < 1f) Animatable(luzPaso).animateTo(1f, tween((7000 * (1f - luzPaso)).toInt(), easing = Smooth)) { luzPaso = value }
+}
+
+/** Alto de la pantalla según el fondo: así un trozo de la luz cae justo donde va. */
+private var luzAlto = 0f
 
 /**
  * La luz con grano de Plata: una imagen de 4 KB calculada de antemano, no un efecto que corre.
- * Al abrir se desliza unos segundos y se queda quieta: después no gasta nada. [bottom] es hasta dónde se ve: lo tapado no se pinta.
+ * El fondo, el encabezado y lo que se abre encima dibujan la misma, en el mismo sitio.
  */
-@Composable
-fun Modifier.light(moving: Boolean = true, bottom: Density.() -> Float = { Float.MAX_VALUE }): Modifier {
-    val img = ImageBitmap.imageResource(R.drawable.luz)
-    val t = remember { Animatable(if (moving && !quieto()) drift else 1f) }
-    LaunchedEffect(Unit) { if (t.value < 1f) t.animateTo(1f, tween((7000 * (1f - drift)).toInt(), easing = Smooth)) { drift = value } }
-    val g = remember { ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated)) }
-    return drawBehind {
-        val k = max(size.width / img.width, size.height / img.height) * (1f + 0.22f * (1f - t.value))
-        val w = img.width * k; val h = img.height * k
-        clipRect(bottom = min(size.height, bottom()).coerceAtLeast(0f)) {
-            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((size.width - w) * (0.5f + 0.5f * t.value)).toInt(), ((size.height - h) * 0.5f).toInt()),
-                IntSize(w.toInt() + 1, h.toInt() + 1), filterQuality = FilterQuality.Low)
-            drawRect(g)
+class LuzPaint(private val img: ImageBitmap, private val luz: Luz) {
+    private val g = ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated))
+    private var hecho = -1f; private var filtro: ColorFilter? = null
+
+    fun draw(d: DrawScope, w: Float, h: Float, calma: Float = luzCalma, paso: Float = luzPaso) = with(d) {
+        if (calma != hecho) { filtro = luz.filtro(calma); hecho = calma }
+        val k = max(w / img.width, h / img.height) * (1f + 0.22f * (1f - paso)); val iw = img.width * k; val ih = img.height * k
+        clipRect {
+            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((w - iw) * (0.5f + 0.5f * paso)).toInt(), ((h - ih) * 0.5f).toInt()),
+                IntSize(iw.toInt() + 1, ih.toInt() + 1), colorFilter = filtro, filterQuality = FilterQuality.Low)
+            drawRect(g, alpha = luz.grano)
         }
+    }
+}
+
+@Composable
+fun rememberLuz(luz: Luz = P.luz): LuzPaint {
+    val img = ImageBitmap.imageResource(R.drawable.luz)
+    return remember(luz, img) { LuzPaint(img, luz) }
+}
+
+/** El fondo de toda la app. */
+@Composable
+fun Modifier.fondo(): Modifier {
+    val l = rememberLuz()
+    return drawBehind { luzAlto = size.height; l.draw(this, size.width, size.height) }
+}
+
+/** La luz del ícono: siempre azul y quieta. */
+@Composable
+private fun Modifier.luzIcono(): Modifier {
+    val l = rememberLuz(Luz.DIA)
+    return drawBehind { l.draw(this, size.width, size.height, 0f, 1f) }
+}
+
+/** Tapa lo que se desliza bajo el encabezado con la misma luz y se desvanece abajo, sin que se note un corte. [alpha] se lee al dibujar. */
+@Composable
+fun Velo(alto: Dp, alpha: () -> Float) {
+    val l = rememberLuz()
+    Box(Modifier.fillMaxWidth().height(alto + 20.dp).graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f); compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
+        if (alpha() <= 0f) return@drawBehind
+        l.draw(this, size.width, max(luzAlto, size.height))
+        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - 28.dp.toPx(), size.height), blendMode = BlendMode.DstIn)
+    })
+}
+
+/** El ícono de Plata en pequeño: el signo sobre su luz. */
+@Composable
+fun Mark(size: Dp, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(size * 0.3f)
+    Box(Modifier.size(size).clip(shape).luzIcono().border(1.dp, Color(0x59FFFFFF), shape).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Volver a la portada" } else Modifier), contentAlignment = Alignment.Center) {
+        Sign(size * 0.66f, Color.White)
     }
 }
 

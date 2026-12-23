@@ -289,7 +289,7 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
                     val last = o.future.last()
                     drawCircle(if (last.balance >= 0) p.good else p.expense, 3.5f.dp.toPx(), Offset(x(last.ts), y(last.balance)))
                 }
-                drawCircle(p.surface, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)))
+                drawCircle(p.solid, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)))
                 drawCircle(p.ink, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)), style = Stroke(2.dp.toPx()))
             }
             Spacer(Modifier.height(6.dp))
