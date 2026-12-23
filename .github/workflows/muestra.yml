@@ -1,6 +1,6 @@
 name: Muestra de fondo
 on: { push: { branches: [muestra-fondo] } }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   muestra:
     runs-on: ubuntu-latest
@@ -17,7 +17,8 @@ jobs:
         run: |
           cd app/build/fondo || exit 0
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -qy ffmpeg)
-          for f in 0 1 2; do [ -d video-$f ] && ffmpeg -v error -framerate 30 -i video-$f/%04d.png -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -movflags +faststart -an video-$f.mp4 && rm -r video-$f; done; ls -la
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: fondo, path: app/build/fondo, if-no-files-found: ignore }
+          for f in 0 1 2; do [ -d video-$f ] && ffmpeg -v error -framerate 30 -i video-$f/%04d.png -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -movflags +faststart -an video-$f.mp4 && rm -r video-$f; done
+          ls *.png | xargs -P 4 -I{} sh -c 'ffmpeg -v error -i "$1" -c:v libwebp -quality 88 "${1%.png}.webp" && rm "$1"' _ {}
+          git init -q -b muestra-fondo-capturas; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A; git commit -q -m "Capturas de la muestra de fondo"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:muestra-fondo-capturas

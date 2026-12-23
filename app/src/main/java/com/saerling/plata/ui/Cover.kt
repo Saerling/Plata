@@ -100,7 +100,7 @@ class LuzPaint(private val img: ImageBitmap, private val g: ShaderBrush, private
     private val filter = when (kind) {
         // Noche: lo oscuro llega a negro puro y del brillo queda un resplandor. Nord: la misma forma en sus grises.
         2 -> m(0.42f, -5f, 0.45f, -9f, 0.52f, -37f)
-        3 -> m(0.34f, 43f, 0.4f, 45f, 0.36f, 39f)
+        3 -> m(0.24f, 43.5f, 0.28f, 46.5f, 0.26f, 46f)
         else -> null
     }
     private fun m(r: Float, ro: Float, gr: Float, go: Float, b: Float, bo: Float) = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
@@ -110,7 +110,7 @@ class LuzPaint(private val img: ImageBitmap, private val g: ShaderBrush, private
         val k = max(w / img.width, h / img.height); val iw = img.width * k; val ih = img.height * k
         clipRect(0f, 0f, w, bottom) {
             drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((w - iw).toInt(), ((h - ih) * 0.5f).toInt()), IntSize(iw.toInt() + 1, ih.toInt() + 1), colorFilter = filter, filterQuality = FilterQuality.Low)
-            if (calma > 0f) drawRect(base, Offset.Zero, Size(w, h), alpha = 0.38f * calma)
+            if (calma > 0f) drawRect(base, Offset.Zero, Size(w, h), alpha = 0.48f * calma)
             drawRect(g, Offset.Zero, Size(w, h), alpha = if (kind == 1) 1f else 0.6f)
         }
     }
