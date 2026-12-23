@@ -1,0 +1,23 @@
+name: Muestra de fondo
+on: { push: { branches: [muestra-fondo] } }
+permissions: { contents: read }
+jobs:
+  muestra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository/org/robolectric, key: robolectric-4.14.1-sdk34 }
+      - run: gradle :app:testDebugUnitTest --tests '*FondoTest*' --no-daemon --stacktrace
+      - if: always()
+        run: |
+          cd app/build/fondo || exit 0
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -qy ffmpeg)
+          for f in 0 1 2; do [ -d video-$f ] && ffmpeg -v error -framerate 30 -i video-$f/%04d.png -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -crf 22 -preset slow -pix_fmt yuv420p -movflags +faststart -an video-$f.mp4 && rm -r video-$f; done; ls -la
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: fondo, path: app/build/fondo, if-no-files-found: ignore }

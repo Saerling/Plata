@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -88,6 +89,46 @@ fun Modifier.light(moving: Boolean = true, bottom: Density.() -> Float = { Float
             drawRect(g)
         }
     }
+}
+
+/** Cuánto se sosiega la luz: 0 en la portada, 1 donde se lee. Se lee al dibujar. */
+var luzCalma by androidx.compose.runtime.mutableFloatStateOf(1f)
+
+/** La misma luz para toda la app: pantalla, barra plegada y lo que se abre encima la dibujan en el mismo sitio. */
+class LuzPaint(private val img: ImageBitmap, private val g: ShaderBrush, private val kind: Int) {
+    private val base = when (kind) { 2 -> Color.Black; 3 -> Color(0xFF2E3440); else -> Color(0xFF070D33) }
+    private val filter = when (kind) {
+        // Noche: lo oscuro llega a negro puro y del brillo queda un resplandor. Nord: la misma forma en sus grises.
+        2 -> m(0.42f, -5f, 0.45f, -9f, 0.52f, -37f)
+        3 -> m(0.34f, 43f, 0.4f, 45f, 0.36f, 39f)
+        else -> null
+    }
+    private fun m(r: Float, ro: Float, gr: Float, go: Float, b: Float, bo: Float) = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+        r, 0f, 0f, 0f, ro, 0f, gr, 0f, 0f, go, 0f, 0f, b, 0f, bo, 0f, 0f, 0f, 1f, 0f)))
+
+    fun draw(d: DrawScope, w: Float, h: Float, calma: Float, bottom: Float = h) = with(d) {
+        val k = max(w / img.width, h / img.height); val iw = img.width * k; val ih = img.height * k
+        clipRect(0f, 0f, w, bottom) {
+            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset((w - iw).toInt(), ((h - ih) * 0.5f).toInt()), IntSize(iw.toInt() + 1, ih.toInt() + 1), colorFilter = filter, filterQuality = FilterQuality.Low)
+            if (calma > 0f) drawRect(base, Offset.Zero, Size(w, h), alpha = 0.38f * calma)
+            drawRect(g, Offset.Zero, Size(w, h), alpha = if (kind == 1) 1f else 0.6f)
+        }
+    }
+}
+
+@Composable
+fun rememberLuz(): LuzPaint? {
+    val kind = P.luz
+    if (kind == 0) return null
+    val img = ImageBitmap.imageResource(R.drawable.luz)
+    return remember(kind, img) { LuzPaint(img, ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated)), kind) }
+}
+
+/** El fondo de la app, o solo su franja de arriba ([bottom]) para tapar lo que se desliza sin que se note un corte. */
+@Composable
+fun Modifier.fondo(bottom: (Density.() -> Float)? = null): Modifier {
+    val l = rememberLuz(); val p = P
+    return if (l == null) background(p.bg) else drawBehind { l.draw(this, size.width, size.height, luzCalma, bottom?.invoke(this) ?: size.height) }
 }
 
 /**

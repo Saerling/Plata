@@ -133,9 +133,13 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
     val layers = remember { Layers() }
     val bars = LocalView.current
     CompositionLocalProvider(LocalHide provides s.settings.hideAmounts, LocalLayers provides layers) {
-        Box(Modifier.fillMaxSize().background(p.bg).trackTouch()) {
+        if (p.luz != 0) {
+            val c by animateFloatAsState(if (tab == Tab.HOME && cover || !s.loaded || !s.settings.onboarded) 0f else 1f, tween(420), label = "calma")
+            SideEffect { luzCalma = c }
+        }
+        Box(Modifier.fillMaxSize().fondo().trackTouch()) {
             // Mientras carga se ve la misma portada, sin cifras: nada de «$0» por un instante.
-            if (!s.loaded) { SideEffect { onLightBars(false) }; Box(Modifier.fillMaxSize().light()) { Cover(null, null, 0L, false) }; return@Box }
+            if (!s.loaded) { SideEffect { onLightBars(false) }; Box(if (p.luz != 0) Modifier.fillMaxSize() else Modifier.fillMaxSize().light()) { Cover(null, null, 0L, false) }; return@Box }
             if (!s.settings.onboarded) { SideEffect { onLightBars(false) }; Onboarding(a); NoticePill(Modifier.align(Alignment.BottomCenter), 96.dp); return@Box }
             val blue = tab == Tab.HOME && cover && layers.list.none { it.full }
             SideEffect { onLightBars(!blue && !p.dark) }

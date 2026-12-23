@@ -87,7 +87,7 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, close: () -> Unit, onSma
                         Spacer(Modifier.height(16.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Asistente.sugerencias.forEach { q ->
-                                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(p.surface).clickable(role = Role.Button) { ask(q) }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text(q) }
+                                Box(Modifier.clip(RoundedCornerShape(20.dp)).background((p.card ?: p).surface).clickable(role = Role.Button) { ask(q) }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text(q, color = (p.card ?: p).ink) }
                             }
                         }
                     }
@@ -96,18 +96,19 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, close: () -> Unit, onSma
             items(chat.size) { i ->
                 val (mine, text) = chat[i]
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                    Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(if (mine) p.ink else p.surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(if (mine) text else veil(text, s.settings.hideAmounts), color = if (mine) p.bg else p.ink)
+                    Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(if (mine) p.ink else (p.card ?: p).surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(if (mine) text else veil(text, s.settings.hideAmounts), color = if (mine) p.bg else (p.card ?: p).ink)
                     }
                 }
             }
             if (thinking) item(key = "wait") {
-                Row(Modifier.clip(RoundedCornerShape(20.dp)).background(p.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Orbit(p.ink); Spacer(Modifier.width(10.dp)); Text("Pensando", color = p.muted)
+                Row(Modifier.clip(RoundedCornerShape(20.dp)).background((p.card ?: p).surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Orbit((p.card ?: p).ink); Spacer(Modifier.width(10.dp)); Text("Pensando", color = (p.card ?: p).muted)
                 }
             }
             item(key = "smart") {
                 Panel(Modifier.fillMaxWidth().padding(top = 8.dp), onClick = onSmart) {
+                    val p = P
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Bubble(Ico.Pencil, size = 40.dp)
                         Spacer(Modifier.width(12.dp))
@@ -120,7 +121,7 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, close: () -> Unit, onSma
             }
         }
         Box(Modifier.padding(12.dp)) {
-            Field(input, { input = it }, "Pregunta sobre tu dinero…", bg = if (p.dark) p.surface2 else p.surface, onSend = { ask(input) }) {
+            Field(input, { input = it }, "Pregunta sobre tu dinero…", bg = if (p.dark && !p.glass) p.surface2 else p.surface, onSend = { ask(input) }) {
                 IconBtn(Ico.Mic, "Dictar pregunta") { a.voice { ask(it) } }
                 Box(Modifier.padding(4.dp)) { IconBtn(Ico.Send, "Enviar", tint = p.bg, bg = p.ink, size = 40.dp) { ask(input) } }
             }

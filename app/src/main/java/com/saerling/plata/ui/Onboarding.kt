@@ -36,7 +36,7 @@ fun Onboarding(a: Actions) {
     var awake by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(500); awake = true }
     val soft = Color.White.copy(alpha = 0.78f)
-    Column(Modifier.fillMaxSize().light().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
+    Column((if (P.luz != 0) Modifier.fillMaxSize() else Modifier.fillMaxSize().light()).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(24.dp))
             Sign(112.dp, Color.White, awake = awake)

@@ -103,12 +103,12 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             val o = list.firstVisibleItemScrollOffset
             if (list.firstVisibleItemIndex == 0 && o > 0 && o < coverPx - headPx - 1f) { if (o < coverPx * 0.3f) list.scrollToItem(0) else list.scrollToItem(1, -headPx.toInt()) }
         }
-        if (headBlue) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
+        if (headBlue && p.luz == 0) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
         LazyColumn(
             Modifier.fillMaxSize().drawBehind {
                 val y = coverPx - gone()
                 // Ya abajo, el fondo es el de la app: no se pinta dos veces.
-                if (y > 0f && y < size.height) {
+                if (p.luz == 0 && y > 0f && y < size.height) {
                     val fade = 72.dp.toPx()
                     drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), y, y + fade), Offset(0f, y), Size(size.width, fade))
                     val y1 = y + fade
@@ -181,7 +181,8 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         // Arriba, siempre en el mismo sitio: ocultar montos, preguntar y ajustes.
         val t by animateFloatAsState(if (headBlue) 1f else 0f, spring(stiffness = 500f), label = "head")
         val c = lerp(p.ink, Color.White, t)
-        Box(Modifier.fillMaxWidth().height(top + 80.dp).graphicsLayer { alpha = 1f - t }.background(Brush.verticalGradient(0f to p.bg, 0.68f to p.bg, 1f to p.bg.copy(alpha = 0f))))
+        if (p.luz != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t }.fondo { (top + 56.dp).toPx() })
+        else Box(Modifier.fillMaxWidth().height(top + 80.dp).graphicsLayer { alpha = 1f - t }.background(Brush.verticalGradient(0f to p.bg, 0.68f to p.bg, 1f to p.bg.copy(alpha = 0f))))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = top + 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.graphicsLayer { alpha = 1f - t; val z = 0.6f + 0.4f * (1f - t); scaleX = z; scaleY = z }) {
                 Mark(36.dp, if (headBlue) null else ({ scope.launch { toCover() } }))
@@ -227,6 +228,7 @@ fun Mark(size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
 private fun Notify(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, action: String? = null, onClick: () -> Unit) {
     val p = P
     Panel(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), onClick = onClick) {
+        val p = P
         Row(verticalAlignment = Alignment.CenterVertically) {
             Bubble(icon, p.brand, p.brandSoft, 40.dp)
             Spacer(Modifier.width(12.dp))
@@ -243,6 +245,7 @@ private fun Notify(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
 fun PendingCard(t: Tx, s: Snapshot, a: Actions, modifier: Modifier = Modifier, onEdit: () -> Unit) {
     val p = P
     Panel(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        val p = P
         Column {
             Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Editar", onClick = onEdit), verticalAlignment = Alignment.CenterVertically) {
                 CatDot(s.cat(t.category), 44.dp)

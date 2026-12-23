@@ -145,13 +145,14 @@ fun forWhat(v: Survival, hide: Boolean): String {
 /** Medidor de ritmo: lo gastado en el día a día frente a lo que tocaba hasta hoy (la marca). */
 @Composable
 fun PaceCard(pace: Pace) {
-    val p = P
+    val p = P.card ?: P
     val hide = LocalHide.current
     val tone = when (pace.level) { 0 -> p.good; 1 -> p.warn; else -> p.expense }
     val title = when (pace.level) { 0 -> "Vas bien"; 1 -> "Vas justo"; else -> "Vas rápido" }
     val line = if (pace.delta >= 0) "Gastaste ${money(pace.delta, hide)} menos de lo que tocaba hasta hoy."
     else "Vas ${money(-pace.delta, hide)} por encima de lo que tocaba hasta hoy."
     Panel(Modifier.fillMaxWidth()) {
+        val p = P
         Row(verticalAlignment = Alignment.CenterVertically) {
             Gauge(pace.spentFrac, pace.elapsed, tone, Modifier.size(136.dp, 80.dp).semantics { contentDescription = "$title. $line" })
             Spacer(Modifier.width(12.dp))
@@ -246,6 +247,7 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
     val pts = remember(o) { o.past + o.future }
     val end = o.endBalance
     Panel(Modifier.fillMaxWidth()) {
+        val p = P
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (payday) "TU SALDO HASTA EL PAGO" else "TU SALDO HASTA EL CORTE", style = T.mono, color = p.label, modifier = Modifier.weight(1f))
@@ -289,7 +291,7 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
                     val last = o.future.last()
                     drawCircle(if (last.balance >= 0) p.good else p.expense, 3.5f.dp.toPx(), Offset(x(last.ts), y(last.balance)))
                 }
-                drawCircle(p.surface, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)))
+                drawCircle(p.solid, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)))
                 drawCircle(p.ink, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)), style = Stroke(2.dp.toPx()))
             }
             Spacer(Modifier.height(6.dp))
@@ -360,6 +362,7 @@ fun FundRow(e: Emergency, onFund: () -> Unit) {
     val p = P
     val hide = LocalHide.current
     Panel(Modifier.fillMaxWidth(), onClick = onFund) {
+        val p = P
         Row(verticalAlignment = Alignment.CenterVertically) {
             Bubble(Ico.Shield, size = 40.dp)
             Spacer(Modifier.width(12.dp))

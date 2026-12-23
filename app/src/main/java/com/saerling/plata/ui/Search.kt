@@ -78,6 +78,7 @@ fun Search(s: Snapshot, a: Actions, now: Long, onOverlay: (Overlay?) -> Unit) {
         }
         if (showFilters) item {
             Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                val p = P
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Group("Periodo", listOf("Este ciclo", "Ciclo anterior", "Todo"), period) { period = it }
                     Group("Estado", listOf("Todos", "Confirmados", "Pendientes"), state) { state = it }
@@ -100,6 +101,7 @@ fun Search(s: Snapshot, a: Actions, now: Long, onOverlay: (Overlay?) -> Unit) {
             val out = done.filter { it.kind == Kind.EXPENSE }.sumOf { it.amount }
             val inc = done.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${results.size} ${if (results.size == 1) "MOVIMIENTO" else "MOVIMIENTOS"}", style = T.mono, color = p.label, modifier = Modifier.weight(1f))

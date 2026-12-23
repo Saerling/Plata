@@ -102,6 +102,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
         if (daily != null && daily.any { it > 0 }) item {
             Spacer(Modifier.height(16.dp))
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("GASTO ACUMULADO", style = T.mono, color = p.label, modifier = Modifier.weight(1f))
@@ -121,10 +122,11 @@ fun StatsScreen(s: Snapshot, now: Long) {
         if (byCat.isNotEmpty()) item {
             SectionTitle("Por categoría")
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column {
                     // Composición de todo el gasto en una sola barra.
                     Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        byCat.take(8).forEach { (c, v) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(1f)).fillMaxSize().background(Color(c.color))) }
+                        byCat.take(8).forEach { (c, v) -> Box(Modifier.weight(v.toFloat().coerceAtLeast(1f)).fillMaxSize().background(tono(c.color))) }
                         val rest = total - byCat.take(8).sumOf { it.second }
                         if (rest > 0) Box(Modifier.weight(rest.toFloat()).fillMaxSize().background(p.surface2))
                     }
@@ -134,7 +136,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                             val cap = if (range <= 1) budgets[c.name] ?: 0 else 0
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(c.color)))
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(tono(c.color)))
                                     Spacer(Modifier.width(8.dp))
                                     Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f), maxLines = 1)
                                     Text(if (total > 0) "${v * 100 / total} %" else "", style = T.mono, color = p.muted)
@@ -144,7 +146,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                                 Spacer(Modifier.height(6.dp))
                                 // Con tope: la barra mide contra el tope y la marca es el tope. Sin tope: contra la categoría más grande.
                                 val frac = if (cap > 0) v.toFloat() / cap else v.toFloat() / byCat.first().second.coerceAtLeast(1)
-                                CapBar(frac, if (cap > 0 && v > cap) p.expense else Color(c.color), cap > 0)
+                                CapBar(frac, if (cap > 0 && v > cap) p.expense else tono(c.color), cap > 0)
                                 if (cap > 0) Text(if (v <= cap) "Quedan ${money(cap - v, hide)} de ${money(cap, hide)}" else "${money(v - cap, hide)} por encima del tope de ${money(cap, hide)}",
                                     style = T.small, color = if (v > cap) p.expense else p.muted, modifier = Modifier.padding(top = 4.dp))
                             }
@@ -160,6 +162,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
         item {
             SectionTitle("Últimos 6 ciclos")
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column {
                     Pairs(months.map { it.second.toFloat() to it.third.toFloat() }, Modifier.fillMaxWidth().height(120.dp))
                     Spacer(Modifier.height(8.dp))
@@ -172,6 +175,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
         if (ants.isNotEmpty()) item {
             SectionTitle("Gasto hormiga")
             Panel(Modifier.fillMaxWidth()) {
+                val p = P
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
                         MoneyText(ants.sumOf { it.amount }, T.big)
@@ -187,6 +191,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
         if (merchants.isNotEmpty()) item {
             SectionTitle("Dónde más gastas")
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val top = merchants.first().second.coerceAtLeast(1)
                     merchants.forEachIndexed { i, (m, v) ->
@@ -206,6 +211,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
         if (accounts.size > 1) item {
             SectionTitle("Por banco o billetera")
             Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
+                val p = P
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     accounts.forEach { (acc, v) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +284,7 @@ private fun Cumulative(cur: LongArray, prev: LongArray?, todayIdx: Int, modifier
             drawPath(line, p.ink, style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         val li = shown.size - 1
-        drawCircle(p.surface, 4.dp.toPx(), Offset(x(li), y(shown[li])))
+        drawCircle(p.solid, 4.dp.toPx(), Offset(x(li), y(shown[li])))
         drawCircle(p.ink, 4.dp.toPx(), Offset(x(li), y(shown[li])), style = Stroke(2.dp.toPx()))
     }
 }

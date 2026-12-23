@@ -69,6 +69,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
     Box(Modifier.fillMaxSize().imePadding()) { Screen("Plan", "Presupuesto, pagos programados y metas") {
         item(key = "budget") {
             Panel(Modifier.fillMaxWidth().appear(0), onClick = { edit = PlanEdit.Budget }) {
+                val p = P
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Ring(sum.usedPct, 104.dp, 9.dp, when { sum.usedPct >= 1f -> p.expense; sum.usedPct >= 0.8f -> p.warn; else -> p.good }, "USADO")
                     Spacer(Modifier.width(16.dp))
@@ -98,6 +99,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
         item(key = "fund") {
             SectionTitle("Fondo de emergencia")
             Panel(Modifier.fillMaxWidth().appear(2), onClick = onFund) {
+                val p = P
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
                         MoneyText(h.fund.balance, T.big)
@@ -114,13 +116,14 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
             SectionTitle("Topes por categoría")
             val withCap = s.cats.filter { it.kind == Kind.EXPENSE && (it.budget > 0 || (spentBy[it.name] ?: 0) > 0) }
             if (withCap.isNotEmpty()) Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+                val p = P
                 Column {
                     withCap.forEachIndexed { i, c ->
                         val spent = spentBy[c.name] ?: 0
                         if (i > 0) Hairline(16.dp, 16.dp)
                         Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Cambiar el tope") { edit = PlanEdit.Cat(c) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(c.color)))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(tono(c.color)))
                                 Spacer(Modifier.width(10.dp))
                                 Text(c.name, style = T.bodyM, modifier = Modifier.weight(1f), maxLines = 1)
                                 Spacer(Modifier.width(8.dp))
@@ -128,7 +131,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
                                 Text(if (c.budget > 0) " de ${if (hide) "••••" else Money.short(c.budget)}" else "", style = T.small, color = p.muted)
                             }
                             Spacer(Modifier.height(8.dp))
-                            if (c.budget > 0) CapBar(spent.toFloat() / c.budget, when { spent > c.budget -> p.expense; spent * 10 >= c.budget * 8 -> p.warn; else -> Color(c.color) }, true)
+                            if (c.budget > 0) CapBar(spent.toFloat() / c.budget, when { spent > c.budget -> p.expense; spent * 10 >= c.budget * 8 -> p.warn; else -> tono(c.color) }, true)
                             else Text("Sin tope · toca para ponerle uno", style = T.small, color = p.muted)
                         }
                     }
@@ -149,6 +152,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
             Panel(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = {
                 a.saveRecurring(Recurring(name = name, amount = amt, kind = Kind.EXPENSE, category = a.guess(name, Kind.EXPENSE), period = Period.MONTHLY, next = Dates.addMonths(now, 1)))
             }) {
+                val p = P
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("¿$name es un pago fijo?", style = T.bodyM)
@@ -164,6 +168,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
                 val t0 = Dates.startOfDay(now)
                 val ordered = remember(s.recurring) { s.recurring.sortedWith(compareBy({ !it.active }, { it.next })) }
                 Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+                    val p = P
                     Column {
                         ordered.forEachIndexed { i, r ->
                             if (i > 0) Hairline(start = 74.dp, end = 16.dp)
@@ -194,6 +199,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
         }
         items(s.goals, key = { "g" + it.id }) { g ->
             Panel(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = { edit = PlanEdit.Contribute(g) }) {
+                val p = P
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(g.emoji)
@@ -242,6 +248,7 @@ private fun MarketPanel(s: Snapshot, daysLeft: Int, onPrices: () -> Unit) {
     val shop = remember(f, days) { Market.shopping(days, Market.homeDay(f) * days, f.prices, f.mainsAtHome, !f.breakfastOut) }
     SectionTitle("Mercado que rinde · $days ${if (days == 1) "día" else "días"}", "Precios", onPrices)
     Panel(Modifier.fillMaxWidth()) {
+        val p = P
         if (shop.lines.isEmpty()) { Text("Según tu perfil comes todo afuera, así que no hay mercado que armar. Si cocinas alguna comida, cámbialo en Ajustes › Cómo comes.", style = T.small, color = p.muted); return@Panel }
         Column {
             Row(verticalAlignment = Alignment.Bottom) {

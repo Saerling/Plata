@@ -34,6 +34,27 @@ data class Palette(
     val brand: Color, val brandSoft: Color,
     val good: Color, val expense: Color, val warn: Color,
     val label: Color, val food: Color, val bus: Color, val dock: Color,
+    /** Sobre la luz: 0 fondo liso, 1 la luz de día, 2 la de noche, 3 la de Nord. */
+    val luz: Int = 0,
+    /** Tarjetas de vidrio mate: dejan ver la luz. */
+    val glass: Boolean = false,
+    /** La tarjeta sin transparencia, para lo que tapa algo. */
+    val solid: Color = surface,
+    /** Colores dentro de las tarjetas, si son distintos de los de afuera. */
+    val card: Palette? = null,
+)
+
+/** Muestra: 0 como hoy, 1 todo sobre la luz, 2 la luz con las tarjetas de siempre. */
+var Fondo = 0
+
+/** Lo que va directo sobre la luz de día. */
+val Luz = Palette(
+    true, bg = Color(0xFF101C4A), surface = Color(0xCC1C2D69), surface2 = Color(0x29FFFFFF), line = Color(0x26FFFFFF),
+    ink = Color(0xFFFFFFFF), muted = Color(0xFFCAD5F7), faint = Color(0xFFB7C4EE),
+    brand = Color(0xFFAFC5FF), brandSoft = Color(0x33AFC5FF),
+    good = Color(0xFF86E3B3), expense = Color(0xFFFFAFA5), warn = Color(0xFFF7CD82),
+    label = Color(0xFFFFC4A3), food = Color(0xFFF3BD72), bus = Color(0xFF8FB0FF), dock = Color(0xF0182860),
+    luz = 1, glass = true, solid = Color(0xFF1B2B65),
 )
 
 val Light = Palette(
@@ -100,10 +121,24 @@ object T {
     val axis = TextStyle(fontFamily = Mono, fontSize = 11.sp, fontWeight = FontWeight.Medium)
 }
 
+private fun sobreLuz(q: Palette): Palette = when {
+    Fondo == 0 -> q
+    q === Light -> if (Fondo == 1) Luz else Luz.copy(card = Light)
+    q === Dark -> Dark.copy(luz = 2, glass = true, surface = Color(0xD917181D), solid = Color(0xFF17181D), surface2 = Color(0x24FFFFFF), line = Color(0x1FFFFFFF), muted = Color(0xFFB4B3B0), faint = Color(0xFF9D9C99),
+        card = if (Fondo == 2) Dark else null)
+    else -> Nord.copy(luz = 3, glass = true, surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF), muted = Color(0xFFD0D7E3), faint = Color(0xFFBFC8D7),
+        card = if (Fondo == 2) Nord else null)
+}
+
 @Composable
 fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    val p = when (mode) { ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Dark else Light; ThemeMode.LIGHT -> Light; ThemeMode.DARK -> Dark; ThemeMode.NORD -> Nord }
+    val q = when (mode) { ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Dark else Light; ThemeMode.LIGHT -> Light; ThemeMode.DARK -> Dark; ThemeMode.NORD -> Nord }
+    val p = remember(q, Fondo) { sobreLuz(q) }
     val tinta = remember(p) { Tinta(p.ink) }
     val sel = remember(p) { TextSelectionColors(p.brand, p.brand.copy(alpha = 0.25f)) }
     CompositionLocalProvider(LocalP provides p, LocalIndication provides tinta, LocalTextSelectionColors provides sel, content = content)
 }
+
+/** El color de una categoría, aclarado sobre el azul para que se distinga. */
+@Composable
+fun tono(c: Long) = if (P.luz == 1 && P.card == null) androidx.compose.ui.graphics.lerp(Color(c), Color.White, 0.38f) else Color(c)

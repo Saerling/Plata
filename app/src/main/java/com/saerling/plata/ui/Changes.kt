@@ -49,6 +49,7 @@ fun PlanChanges(s: Snapshot, a: Actions, now: Long, modifier: Modifier = Modifie
         input = ""
     }
     Panel(modifier.fillMaxWidth()) {
+        val p = P
         Column(Modifier.animateContentSize()) {
             Text(
                 if (v.payday > 0) "Te pagan el ${Dates.short(v.payday)}${if (v.paydayAmount > 0) " (${money(v.paydayAmount, hide)})" else ""} · reparto en ${v.daysLeft} ${if (v.daysLeft == 1) "día" else "días"}"

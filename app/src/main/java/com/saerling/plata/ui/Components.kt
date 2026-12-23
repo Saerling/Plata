@@ -111,7 +111,9 @@ fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)?
     val base = if (onClick != null) modifier.press(onClick) else modifier
     val shape = RoundedCornerShape(20.dp)
     // Recortar cuesta en cada cuadro: solo donde las filas llegan al borde.
-    Box((if (pad == 0.dp) base.clip(shape).background(p.surface) else base.background(p.surface, shape)).then(if (p.dark) Modifier else Modifier.border(1.dp, p.line, shape)).padding(pad)) { content() }
+    val k = p.card ?: p
+    val box: @Composable () -> Unit = { Box((if (pad == 0.dp) base.clip(shape).background(k.surface) else base.background(k.surface, shape)).then(if (k.dark && !k.glass || p.card != null) Modifier else Modifier.border(1.dp, k.line, shape)).padding(pad)) { content() } }
+    if (p.card == null) box() else androidx.compose.runtime.CompositionLocalProvider(LocalP provides k, content = box)
 }
 
 @Composable
@@ -164,7 +166,7 @@ fun Bar(pct: Float, color: Color, height: Dp = 6.dp) {
 
 @Composable
 fun CatDot(c: Category, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(Color(c.color).copy(alpha = if (P.dark) 0.24f else 0.18f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(tono(c.color).copy(alpha = if (P.dark) 0.24f else 0.18f)), contentAlignment = Alignment.Center) {
         Text(c.emoji, style = TextStyle(fontSize = (size.value * 0.42f).sp))
     }
 }
@@ -180,7 +182,7 @@ fun Bubble(icon: ImageVector, tint: Color = P.ink, bg: Color = P.surface2, size:
 fun TxRow(t: Tx, cat: Category, onHold: () -> Unit, onClick: () -> Unit) {
     val p = P; val v = LocalView.current
     Row(
-        Modifier.fillMaxWidth().background(p.surface).combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { Vibra.elige(v); onHold() }, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(if (p.glass) Modifier else Modifier.background(p.surface)).combinedClickable(onLongClickLabel = "Más opciones", onLongClick = { Vibra.elige(v); onHold() }, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CatDot(cat)
@@ -233,7 +235,7 @@ fun Swipeable(right: SwipeDo?, left: SwipeDo?, content: @Composable () -> Unit) 
             val c = if (past) (if (p.dark) Color.Black else Color.White) else p.muted
             Icon(act.icon, act.label, Modifier.size(22.dp), c)
         }
-        Box(Modifier.graphicsLayer { translationX = x.value }) { content() }
+        Box(Modifier.graphicsLayer { translationX = x.value }.then(if (p.glass && side != 0) Modifier.background(p.solid) else Modifier)) { content() }
     }
 }
 
@@ -311,7 +313,7 @@ private object Pesos : VisualTransformation {
 fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, style: TextStyle = T.body, minLines: Int = 1, number: Boolean = false, pesos: Boolean = false, center: Boolean = false, bg: Color? = null,
           onSend: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val p = P
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg ?: if (p.dark) p.surface2 else p.surface).heightIn(min = 48.dp).padding(start = 18.dp, end = if (trailing == null) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg ?: if (p.dark && !p.glass) p.surface2 else p.surface).heightIn(min = 48.dp).padding(start = 18.dp, end = if (trailing == null) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
             if (value.isEmpty()) Text(hint, style = style, color = p.faint, textAlign = if (center) TextAlign.Center else null, modifier = Modifier.fillMaxWidth())
             BasicTextField(value, onChange, textStyle = style.copy(color = p.ink, textAlign = if (center) TextAlign.Center else TextAlign.Unspecified), cursorBrush = SolidColor(p.brand), minLines = minLines, singleLine = number || pesos || onSend != null,
@@ -334,6 +336,7 @@ fun DayCard(day: Long, now: Long, list: List<Tx>, s: Snapshot, modifier: Modifie
             Text(money(net, LocalHide.current, true), style = T.mono, color = p.muted)
         }
         Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+            val p = P
             Column {
                 list.forEachIndexed { i, t ->
                     if (i > 0) Hairline(start = 64.dp, end = 12.dp)
@@ -368,7 +371,8 @@ fun Screen(title: String, sub: String? = null, onBack: (() -> Unit)? = null, sta
         }
         val a by animateFloatAsState(if (folded) 1f else 0f, spring(stiffness = 500f), label = "fold")
         // Barra de vidrio mate: aparece con el título pequeño cuando el grande ya pasó.
-        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.background(p.bg.copy(alpha = 0.985f)).drawBehind { drawRect(p.line, Offset(0f, size.height - 1f), Size(size.width, 1f)) }
+        if (p.luz != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = a }.fondo { (top + 52.dp).toPx() })
+        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.then(if (p.luz != 0) Modifier else Modifier.background(p.bg.copy(alpha = 0.985f))).drawBehind { drawRect(p.line, Offset(0f, size.height - 1f), Size(size.width, 1f)) }
             .padding(top = top), contentAlignment = Alignment.Center) { if (folded || a > 0.01f) Text(title, style = T.sheet.copy(fontSize = 20.sp), maxLines = 1) }
         if (onBack != null) Box(Modifier.padding(start = 8.dp, top = top + 2.dp)) { IconBtn(Ico.Back, "Volver", onClick = onBack) }
     }

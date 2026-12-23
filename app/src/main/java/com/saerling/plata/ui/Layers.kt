@@ -115,7 +115,16 @@ fun LayerHost(layers: Layers) = layers.list.forEach { l -> androidx.compose.runt
 
 @Composable
 private fun LayerView(l: Layer) {
-    val p = P
+    val out = P
+    // Lo que flota va en su tarjeta, sin transparencia; lo que llena la pantalla, sobre la misma luz.
+    val p = if (l.full) out else (out.card ?: out)
+    val luz = rememberLuz().takeIf { l.full }
+    CompositionLocalProvider(LocalP provides p) { LayerBody(l, p, luz) }
+}
+
+@Composable
+private fun LayerBody(l: Layer, p: Palette, luz: LuzPaint?) {
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.suelo() { if (luz == null) drawRect(p.bg) else luz.draw(this, size.width, size.height, 1f) }
     val scope = rememberCoroutineScope()
     val q = remember { quieto() }
     val open = remember { Animatable(if (q) 1f else 0f) }
@@ -159,12 +168,12 @@ private fun LayerView(l: Layer) {
                     // El origen en coordenadas de esta capa.
                     val o = if (l.from == Offset.Unspecified) Offset(full.width / 2, full.height * 0.8f) else if (l.full) l.from else Offset(l.from.x.coerceIn(0f, full.width), if (l.from.y > full.height) full.height - 24.dp.toPx() else l.from.y.coerceAtMost(full.height))
                     val r = rad.dp.toPx() + (24.dp.toPx() * back)
-                    if (t >= 0.999f && !open.isRunning && r == 0f) { drawRect(p.bg); drawContent(); return@drawWithContent }
+                    if (t >= 0.999f && !open.isRunning && r == 0f) { suelo(); drawContent(); return@drawWithContent }
                     val k = t.coerceIn(0f, 1f); val hw = 40.dp.toPx(); val hh = 23.dp.toPx()
                     val a = Rect(o.x - hw, o.y - hh, o.x + hw, o.y + hh)
                     val box = Rect(a.left * (1 - k), a.top * (1 - k), a.right + (full.width - a.right) * k, a.bottom + (full.height - a.bottom) * k)
                     shape.rewind(); shape.addRoundRect(RoundRect(box, CornerRadius(22.dp.toPx() + (r - 22.dp.toPx()) * k)))
-                    clipPath(shape) { drawRect(p.bg); this@drawWithContent.drawContent() }
+                    clipPath(shape) { suelo(); this@drawWithContent.drawContent() }
                     if (!l.full) drawPath(shape, p.line, style = Stroke(1.dp.toPx()))
                 }
                 // El contenido se asienta con un rebote leve mientras la tarjeta crece.

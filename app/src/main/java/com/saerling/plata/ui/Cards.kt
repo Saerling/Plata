@@ -78,6 +78,7 @@ private fun SmartAdd(s: Snapshot, a: Actions, initial: String, close: () -> Unit
         Text("ASÍ LO ENTENDÍ", style = T.mono, color = p.label)
         Spacer(Modifier.height(8.dp))
         Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+            val p = P
             Column {
                 drafts.forEachIndexed { i, d ->
                     if (i > 0) Hairline(start = 58.dp, end = 12.dp)
@@ -221,6 +222,7 @@ fun FundScreen(s: Snapshot, a: Actions, now: Long, close: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Panel(Modifier.fillMaxWidth(), onClick = { editTarget = true }) {
+                    val p = P
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Meta", style = T.small, color = p.muted)
@@ -284,6 +286,7 @@ fun SimulateCard(s: Snapshot, now: Long, close: () -> Unit) {
     Spacer(Modifier.height(12.dp))
     if (!before.known) { Text("Aún no sé cuánta plata tienes este ciclo. Registra tu ingreso o fija tu presupuesto en Plan.", color = p.muted); return }
     Panel(Modifier.fillMaxWidth()) {
+        val p = P
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row { Spacer(Modifier.weight(1f)); listOf("AHORA", "DESPUÉS").forEach { Text(it, style = T.axis, color = p.muted, modifier = Modifier.width(92.dp), textAlign = TextAlign.End) } }
             Compare("Hoy puedes gastar", before.today, after.today, hide)

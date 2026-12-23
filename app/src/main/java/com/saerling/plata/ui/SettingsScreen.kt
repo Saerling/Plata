@@ -75,6 +75,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
             item(key = "me") {
                 // Perfil: inicial grande, nombre y la promesa de privacidad a la vista.
                 Panel(Modifier.fillMaxWidth()) {
+                    val p = P
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(52.dp).clip(CircleShape).background(p.ink), contentAlignment = Alignment.Center) {
                             Text(name.trim().take(1).uppercase().ifBlank { "P" }, style = T.sheet, color = p.bg)
@@ -126,6 +127,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
                 var key by remember(st.aiKey) { mutableStateOf(st.aiKey) }
                 var model by remember(st.aiModel) { mutableStateOf(st.aiModel) }
                 Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+                    val p = P
                     Column {
                         ToggleRow("Usar Gemini con mi clave", "Responde preguntas libres con tus números. Sin clave, Plata responde con sus cálculos, sin internet.", st.aiEnabled, Ico.Sparkles) { v ->
                             a.settings { it.copy(aiEnabled = v, aiKey = key.trim(), aiModel = model.trim().ifBlank { MODEL }) }
@@ -246,6 +248,7 @@ private fun LazyListScope.group(title: String, note: String?, vararg rows: (@Com
 
 @Composable
 private fun Rows(vararg rows: (@Composable () -> Unit)?) = Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+    val p = P
     Column { rows.filterNotNull().forEachIndexed { i, r -> if (i > 0) Hairline(start = 60.dp, end = 12.dp); r() } }
 }
 
