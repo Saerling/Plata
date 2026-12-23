@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -133,7 +134,7 @@ private fun LayerView(l: Layer) {
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = open.value.coerceIn(0f, 1f) * if (l.full) 0f else if (p.dark) 0.6f else 0.28f) }
+        if (!l.full) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = open.value.coerceIn(0f, 1f) * if (p.dark) 0.6f else 0.28f) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar") { close() }.semantics { contentDescription = "Cerrar" })
         val shape = remember { Path() }
         val rad = if (l.full) 0f else 28f
@@ -167,6 +168,9 @@ private fun LayerView(l: Layer) {
                     if (!l.full) drawPath(shape, p.line, style = Stroke(1.dp.toPx()))
                 }
                 // El contenido se asienta con un rebote leve mientras la tarjeta crece.
+                .semantics { paneTitle = "Tarjeta" }
+                // Mientras se cierra no recibe toques: un doble toque en «Guardar» no guarda dos veces.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (closing) e.changes.forEach { it.consume() } } } }
                 .pointerInput(Unit) { detectTapGestures {} },
         ) {
             Box(Modifier.graphicsLayer { alpha = ((open.value - 0.25f) / 0.6f).coerceIn(0f, 1f); translationY = (1f - open.value) * 14.dp.toPx() }) {

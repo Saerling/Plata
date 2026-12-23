@@ -289,7 +289,7 @@ class Repo(private val ctx: Context) {
         if (s.recurring.any { it.active && it.next <= now }) write { applyRecurring() }
     }
 
-    fun capNotice(drafts: List<Draft>): String? = drafts.map { asTx(it, Source.TEXT) }.groupBy { it.category }.values.firstNotNullOfOrNull { l -> capNotice(l[0].copy(amount = l.sumOf { it.amount })) }
+    fun capNotice(drafts: List<Draft>): String? = drafts.filter { it.ts >= Dates.cycleStart(System.currentTimeMillis(), _state.value.settings.cycleDay) }.map { asTx(it, Source.TEXT) }.groupBy { it.category }.values.firstNotNullOfOrNull { l -> capNotice(l[0].copy(amount = l.sumOf { it.amount })) }
 
     /** Lo que ya llevas gastado del tope de su categoría con este movimiento, si pasa del 80 %; null si no hay nada que avisar. */
     fun capNotice(t: Tx): String? {

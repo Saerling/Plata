@@ -7,6 +7,8 @@ concurrency: { group: apk, cancel-in-progress: true }
 # Un commit con «[sin publicar]» compila, prueba y toma capturas, pero no publica versión.
 jobs:
   build:
+    # Sin pruebas en verde no hay versión.
+    needs: capturas
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +34,7 @@ jobs:
         if: steps.llave.outputs.ok == 'si'
         with: { name: Plata-apk, path: "Plata-*.apk" }
       - uses: softprops/action-gh-release@v2
-        if: steps.llave.outputs.ok == 'si' && !contains(github.event.head_commit.message, '[sin publicar]')
+        if: steps.llave.outputs.ok == 'si' && github.event_name == 'push' && !contains(github.event.head_commit.message, '[sin publicar]')
         with:
           tag_name: "v0.1.${{ github.run_number }}"
           name: "Plata 0.1.${{ github.run_number }}"

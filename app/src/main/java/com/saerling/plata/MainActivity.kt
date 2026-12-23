@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (repo.settings().lock && !isChangingConfigurations && away == 0L) unlocked = false
+        if (!asking) declined = false
     }
 
     private fun handle(i: Intent?) {
@@ -209,7 +210,7 @@ class MainActivity : ComponentActivity() {
         asking = true
         b.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) { asking = false; unlocked = true }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { asking = false }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { asking = false; declined = true }
         })
     }
 

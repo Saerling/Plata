@@ -91,10 +91,11 @@ def encima(vieja, nueva, dir_):
     sh("uninstall", PKG); sh("install", apk_de(vieja), t=300)
     sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(5); toca("Ahora no", espera=3); llena()
     sh("shell", "am", "force-stop", PKG); sh("shell", "logcat", "-c")
-    print("encima:", sh("install", "-r", apk_de(nueva), t=300).strip())
+    ok = "Success" in sh("install", "-r", apk_de(nueva), t=300)
+    ver = re.search(r"versionName=(\S+)", sh("shell", "dumpsys", "package", PKG))
     sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(7); toca("Buscar", espera=2.5); foto(f"{dir_}/encima-de-{vieja}.png")
     t = " ".join((n.get("text") or "") for n in nodos())
-    return {"movimientos": (re.search(r"(\d+) MOVIMIENTOS", t) or [None, None])[1], "cierres": sh("shell", "logcat", "-d", "-s", "AndroidRuntime:E").count("FATAL EXCEPTION")}
+    return {"instalo": ok, "version": ver and ver.group(1), "movimientos": (re.search(r"(\d+) MOVIMIENTOS", t) or [None, None])[1], "cierres": sh("shell", "logcat", "-d", "-s", "AndroidRuntime:E").count("FATAL EXCEPTION")}
 
 def mide(tag, dir_):
     os.makedirs(dir_, exist_ok=True)

@@ -69,6 +69,11 @@ class CopiaTest {
         assertEquals(a, b); assertEquals(s.txs.map { it.ts / 60_000 }, a.map { it.ts / 60_000 }); assertEquals(s.txs.map { it.signed }, a.map { it.signed })
     }
 
+    @Test fun horasDeOtrasApps() {
+        fun h(s: String) = Calendar.getInstance().apply { timeInMillis = Backup.fromCsv("fecha,monto\n$s,5000") { _, _ -> "Otros" }.single().ts }.let { it.get(Calendar.HOUR_OF_DAY) * 100 + it.get(Calendar.MINUTE) }
+        assertEquals(1405, h("2026-12-18T14:05:33")); assertEquals(1505, h("18/12/2026 3:05 p. m.")); assertEquals(5, h("18/12/2026 12:05 a. m.")); assertEquals(1200, h("18/12/2026"))
+    }
+
     @Test fun montosOcultosEnRespuestas() {
         assertEquals("Te quedan \$ •••• y \$ ••••.", com.saerling.plata.ui.veil("Te quedan \$1.230.200 y -\$36,1k.", true))
     }

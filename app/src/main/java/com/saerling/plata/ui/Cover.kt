@@ -157,7 +157,8 @@ fun Cover(base: Said?, news: Said?, newsKey: Long, sayNow: Boolean, modifier: Mo
         // Solo lo nuevo sube el número; al borrar el último, no se anuncia uno viejo.
         val fresh = newsKey > seen
         if (newsKey < seen) seen = newsKey
-        if (!fresh && taps == done) return@LaunchedEffect
+        // Si lo que anunciaba se borró a mitad, vuelve a dormirse.
+        if (!fresh && taps == done) { if (j.value != 0f || e.value != 0f) wake(false, j, e); return@LaunchedEffect }
         if (taps == done) delay(700)
         seen = newsKey; done = taps
         val now = said
