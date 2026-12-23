@@ -10,15 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +34,6 @@ import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Kind
 import com.saerling.plata.data.Snapshot
 import com.saerling.plata.data.Source
-import com.saerling.plata.data.Tx
 
 @Composable
 fun Search(s: Snapshot, a: Actions, now: Long, onOverlay: (Overlay?) -> Unit) {
@@ -94,7 +91,6 @@ fun Search(s: Snapshot, a: Actions, now: Long, onOverlay: (Overlay?) -> Unit) {
                         }
                     }
                     if (active > 0) PillButton("Limpiar filtros", Modifier.fillMaxWidth(), primary = false) { period = 0; state = 0; type = 0; rec = 0; catList = arrayListOf() }
-                    })
                 }
             }
         }

@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -49,7 +48,6 @@ import com.saerling.plata.data.Adjust
 import com.saerling.plata.data.Asistente
 import com.saerling.plata.data.Backup
 import com.saerling.plata.data.Category
-import com.saerling.plata.data.Dates
 import com.saerling.plata.data.FundMove
 import com.saerling.plata.data.Goal
 import com.saerling.plata.data.Ia
@@ -289,7 +287,7 @@ class MainActivity : ComponentActivity() {
         override fun restore(t: Tx) { repo.restore(t) }
         override fun addDrafts(list: List<Draft>, source: Source) { repo.addDrafts(list, source); toast(if (list.size == 1) "Anotado" else "Anotados ${list.size} movimientos") }
         override fun guess(text: String, kind: Kind) = repo.guessCategory(text, kind)
-        override fun settings(f: (Settings) -> Settings) { repo.update(f) }
+        override fun settings(f: (com.saerling.plata.data.Settings) -> com.saerling.plata.data.Settings) { repo.update(f) }
         override fun saveCategory(c: Category) { repo.saveCategory(c) }
         override fun deleteCategory(name: String) { repo.deleteCategory(name) }
         override fun saveRecurring(r: Recurring) { repo.saveRecurring(r) }
