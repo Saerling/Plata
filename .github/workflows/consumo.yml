@@ -1,0 +1,39 @@
+name: Medir consumo
+on:
+  workflow_dispatch:
+    inputs:
+      versiones: { description: "Versiones publicadas a comparar", required: true, default: "v0.1.22" }
+permissions: { contents: read }
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Permitir KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulador
+        run: |
+          T=$ANDROID_HOME/cmdline-tools/latest/bin
+          $T/sdkmanager --install "platform-tools" "emulator" "system-images;android-34;default;x86_64" < /dev/null
+          echo no | $T/avdmanager create avd -n plata -k "system-images;android-34;default;x86_64" -d pixel_6
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\n' >> ~/.android/avd/plata.avd/config.ini
+          nohup $ANDROID_HOME/emulator/emulator -avd plata -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > emulador.log 2>&1 &
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell cmd locale set-app-locales com.saerling.plata --locales es-CO || true
+          adb shell service call alarm 3 s16 America/Bogota || true
+          sleep 20
+      - name: Medir
+        env: { VERSIONES: "${{ inputs.versiones }}" }
+        run: |
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          read -ra V <<< "$VERSIONES"
+          python3 .github/scripts/consumo.py "${V[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: consumo, path: "consumo", if-no-files-found: ignore }

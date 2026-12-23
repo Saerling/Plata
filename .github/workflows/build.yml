@@ -4,8 +4,10 @@ on:
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: apk, cancel-in-progress: true }
+# Un commit con «[sin publicar]» en el mensaje corre las pruebas y las capturas, pero no publica versión.
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[sin publicar]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

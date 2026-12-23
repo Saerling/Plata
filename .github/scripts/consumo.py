@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Mide en un emulador lo que gasta cada versión publicada de Plata y le toma fotos con los mismos datos.
+Uso: consumo.py v0.1.22 v0.1.30  → consumo/<versión>/*.png y consumo/medidas.json"""
+import json, os, re, statistics, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+
+PKG = "com.saerling.plata"
+ACT = PKG + "/.MainActivity"
+DATOS = ["+ salario 2,9M {5}\narriendo 950000 {6}\nmercado exito 142.300 ayer\ncine 64.000 antier",
+         "crepes 18.500 ayer\nuber 12.400 ayer\ntostao 5.800 antier\nd1 38.000 antier",
+         "almuerzo 14.000\nbus 3.550\ncafe 4.200"]
+MES = time.localtime().tm_mon
+DATOS = [d.replace("{5}", f"1/{MES}").replace("{6}", f"2/{MES}") for d in DATOS]
+
+def sh(*a, t=120):
+    return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=t).stdout
+
+def nodos():
+    for _ in range(4):
+        sh("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = sh("shell", "cat", "/sdcard/u.xml")
+        try:
+            return list(ET.fromstring(x[x.index("<?xml"):]).iter("node"))
+        except (ValueError, ET.ParseError):
+            time.sleep(1)
+    return []
+
+def centro(n):
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+    return (a + c) // 2, (b + d) // 2
+
+def toca(*textos, espera=1.5):
+    """Toca el primer elemento cuyo texto o descripción empiece por alguno de los textos."""
+    for n in nodos():
+        for s in (n.get("text") or "", n.get("content-desc") or ""):
+            if any(s.startswith(t) for t in textos):
+                x, y = centro(n)
+                sh("shell", "input", "tap", str(x), str(y))
+                time.sleep(espera)
+                return True
+    print("  no encontré", textos)
+    return False
+
+def foto(ruta):
+    with open(ruta, "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+def pid():
+    return sh("shell", "pidof", PKG).strip().split(" ")[0]
+
+def cpu_ms():
+    p = pid()
+    if not p:
+        return None
+    campos = sh("shell", "cat", f"/proc/{p}/stat").rsplit(")", 1)[-1].split()
+    return (int(campos[11]) + int(campos[12])) * 10
+
+def cpu_en(seg):
+    a = cpu_ms(); time.sleep(seg); b = cpu_ms()
+    return None if a is None or b is None else b - a
+
+def pss():
+    o = sh("shell", "dumpsys", "meminfo", PKG)
+    r = {}
+    for k, rx in {"total": r"TOTAL PSS:\s+(\d+)", "java": r"Java Heap:\s+(\d+)", "nativa": r"Native Heap:\s+(\d+)", "codigo": r"Code:\s+(\d+)", "graficos": r"Graphics:\s+(\d+)"}.items():
+        m = re.search(rx, o)
+        r[k] = round(int(m.group(1)) / 1024, 1) if m else None
+    return r
+
+def desliza(arriba=True, ms=250):
+    a, b = ("1700", "700") if arriba else ("700", "1700")
+    sh("shell", "input", "swipe", "540", a, "540", b, str(ms))
+
+def mide(tag, dir_):
+    os.makedirs(dir_, exist_ok=True)
+    num = tag.lstrip("v")
+    apk = f"Plata-{num}.apk"
+    if not os.path.exists(apk):
+        urllib.request.urlretrieve(f"https://github.com/Saerling/Plata/releases/download/{tag}/{apk}", apk)
+    r = {"apk_kb": round(os.path.getsize(apk) / 1024)}
+    sh("uninstall", PKG)
+    print(sh("install", "-r", apk, t=300))
+    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(6)
+    foto(f"{dir_}/00-bienvenida.png")
+    toca("Ahora no", espera=3)
+    for d in DATOS:
+        subprocess.run(["adb", "shell", "am start -W -a android.intent.action.SEND -t text/plain -n " + ACT + " --es android.intent.extra.TEXT \"$(printf '%b' '" + d.replace("\n", "\\n") + "')\""], timeout=60)
+        time.sleep(3)
+        if not toca("Agregar 4", "Agregar 3", "Agregar 2"):
+            sh("shell", "input", "keyevent", "4"); time.sleep(1)
+            toca("Agregar 4", "Agregar 3", "Agregar 2")
+        time.sleep(2)
+    # Arranque en frío.
+    t = []
+    for _ in range(10):
+        sh("shell", "am", "force-stop", PKG); time.sleep(2)
+        m = re.search(r"TotalTime: (\d+)", sh("shell", "am", "start", "-W", "-n", ACT))
+        if m: t.append(int(m.group(1)))
+        time.sleep(3)
+    r["arranque_ms"] = {"mediana": statistics.median(t), "todos": t} if t else None
+    time.sleep(8)
+    r["memoria_mb_abierta"] = pss()
+    foto(f"{dir_}/01-inicio.png")
+    r["cpu_ms_quieta_60s"] = cpu_en(60)
+    # Fluidez al deslizar el inicio.
+    sh("shell", "dumpsys", "gfxinfo", PKG, "reset")
+    for i in range(12):
+        desliza(i % 6 < 3); time.sleep(0.6)
+    g = sh("shell", "dumpsys", "gfxinfo", PKG)
+    r["cuadros"] = {k: (re.search(rx, g) or [None, None])[1] for k, rx in {"total": r"Total frames rendered: (\d+)", "lentos": r"Janky frames: (\d+ \([\d.]+%\))", "p50": r"50th percentile: (\d+)ms", "p90": r"90th percentile: (\d+)ms"}.items()}
+    # Fotos de cada pantalla.
+    sh("shell", "am", "force-stop", PKG); time.sleep(1); sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(4)
+    for i in range(1, 4):
+        desliza(); time.sleep(1.5); foto(f"{dir_}/01-inicio-{i}.png")
+    for i, (n, d) in enumerate([("plan", "Plan"), ("datos", "Estadísticas"), ("buscar", "Buscar")], 2):
+        toca(d, espera=2.5); foto(f"{dir_}/0{i}-{n}.png")
+        desliza(); time.sleep(1.5); foto(f"{dir_}/0{i}-{n}-2.png")
+    r["memoria_mb_tras_uso"] = pss()
+    # En segundo plano, con el lector de avisos encendido.
+    sh("shell", "cmd", "notification", "allow_listener", PKG + "/" + PKG + ".sys.BankListener"); time.sleep(3)
+    sh("shell", "input", "keyevent", "3"); time.sleep(20)
+    r["memoria_mb_fondo"] = pss()
+    r["cpu_ms_fondo_120s"] = cpu_en(120)
+    r["alarmas"] = len(re.findall(r"^\s+(?:RTC|ELAPSED)\S* #\d+: Alarm\{.*" + re.escape(PKG), sh("shell", "dumpsys", "alarm"), re.M))
+    r["trabajos"] = len(re.findall(r"^\s+JOB .*" + re.escape(PKG), sh("shell", "dumpsys", "jobscheduler"), re.M))
+    r["servicios"] = sorted(set(re.findall(re.escape(PKG) + r"/(\.\S+?)[} ]", sh("shell", "dumpsys", "activity", "services", PKG))))
+    # Lector solo: el proceso que Android despierta sin haber abierto la app.
+    sh("shell", "am", "kill", PKG); time.sleep(15)
+    r["memoria_mb_solo_lector"] = pss() if pid() else None
+    errores = sh("shell", "logcat", "-d", "-s", "AndroidRuntime:E")
+    r["cierres"] = errores.count("FATAL EXCEPTION")
+    if r["cierres"]: open(f"{dir_}/cierres.txt", "w").write(errores)
+    sh("shell", "logcat", "-c")
+    return r
+
+if __name__ == "__main__":
+    sal = {}
+    for tag in sys.argv[1:]:
+        print("==", tag)
+        sal[tag] = mide(tag, f"consumo/{tag}")
+        json.dump(sal, open("consumo/medidas.json", "w"), indent=1, ensure_ascii=False)
+    print(json.dumps(sal, indent=1, ensure_ascii=False))
