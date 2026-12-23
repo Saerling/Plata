@@ -36,7 +36,15 @@ object Dates {
     val days = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
     const val DAY = 86_400_000L
 
-    fun startOfDay(ts: Long): Long = Calendar.getInstance().apply {
+    /** Medianoche local. Se llama miles de veces al agrupar movimientos: sin crear un Calendar salvo si ese día hubo cambio de horario. */
+    fun startOfDay(ts: Long): Long {
+        val z = java.util.TimeZone.getDefault()
+        val off = z.getOffset(ts)
+        val day = Math.floorDiv(ts + off, DAY) * DAY - off
+        return if (z.getOffset(day) == off) day else slowStart(ts)
+    }
+
+    private fun slowStart(ts: Long): Long = Calendar.getInstance().apply {
         timeInMillis = ts; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 

@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /** Copia de seguridad en JSON (todo) y CSV (movimientos, para Excel o Google Sheets). */
 object Backup {
-    fun toJson(s: Snapshot): String = JSONObject().apply {
+    /** [full] añade los ajustes y lo aprendido, para tu copia en archivo. Nunca incluye claves. La copia de la nube no los lleva. */
+    fun toJson(s: Snapshot, full: Boolean = false): String = JSONObject().apply {
         put("app", "Plata"); put("version", 1)
         put("tx", JSONArray().apply { s.txs.forEach { t ->
             put(JSONObject().put("amount", t.amount).put("kind", t.kind.name).put("category", t.category).put("merchant", t.merchant)
@@ -15,9 +16,19 @@ object Backup {
         put("rec", JSONArray().apply { s.recurring.forEach { r -> put(JSONObject().put("name", r.name).put("amount", r.amount).put("kind", r.kind.name).put("category", r.category).put("period", r.period.name).put("next", r.next).put("active", r.active).put("auto", r.autoAdd)) } })
         put("fund", JSONArray().apply { s.fund.forEach { f -> put(JSONObject().put("amount", f.amount).put("ts", f.ts).put("note", f.note)) } })
         put("goals", JSONArray().apply { s.goals.forEach { g -> put(JSONObject().put("name", g.name).put("emoji", g.emoji).put("target", g.target).put("saved", g.saved).put("deadline", g.deadline)) } })
+        if (full) {
+            put("rules", JSONObject().apply { s.rules.forEach { (k, v) -> put(k, v) } })
+            val c = s.settings
+            put("settings", JSONObject().put("name", c.name).put("cycleDay", c.cycleDay).put("budget", c.budget).put("autoConfirm", c.autoConfirm).put("notify", c.notifyDetections)
+                .put("theme", c.theme.name).put("anyApp", c.anyApp).put("antLimit", c.antLimit).put("fundTarget", c.fundTarget).put("fundPct", c.fundPct).put("fare", c.fare).put("trips", c.trips)
+                .put("transportDays", c.transportDays).put("bufferPct", c.bufferPct).put("prices", JSONObject().apply { c.prices.forEach { (k, v) -> put(k, v) } })
+                .put("breakfastOut", c.breakfastOut).put("lunchOut", c.lunchOut).put("dinnerOut", c.dinnerOut).put("breakfastPrice", c.breakfastPrice).put("lunchPrice", c.lunchPrice)
+                .put("dinnerPrice", c.dinnerPrice).put("snack", c.snack).put("adjusts", Adjust.encodeAll(c.adjusts)).put("swipeRight", c.swipeRight.name).put("swipeLeft", c.swipeLeft.name))
+        }
     }.toString()
 
-    data class Restored(val tx: List<Tx>, val cats: List<Category>, val rec: List<Recurring>, val goals: List<Goal>, val fund: List<FundMove> = emptyList())
+    data class Restored(val tx: List<Tx>, val cats: List<Category>, val rec: List<Recurring>, val goals: List<Goal>, val fund: List<FundMove> = emptyList(),
+        val rules: Map<String, String> = emptyMap(), val settings: ((Settings) -> Settings)? = null)
 
     fun fromJson(text: String): Restored {
         val o = JSONObject(text)
@@ -38,7 +49,20 @@ object Backup {
             Goal(name = j.getString("name"), emoji = j.optString("emoji", "🎯"), target = j.getLong("target"), saved = j.optLong("saved"), deadline = j.optLong("deadline"))
         } }
         val fund = arr("fund").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) }.map { j -> FundMove(amount = j.getLong("amount"), ts = j.getLong("ts"), note = j.optString("note")) } }
-        return Restored(tx, cats, rec, goals, fund)
+        fun map(j: JSONObject?) = j?.keys()?.asSequence()?.associateWith { j.get(it).toString() }.orEmpty()
+        val c = o.optJSONObject("settings")
+        return Restored(tx, cats, rec, goals, fund, map(o.optJSONObject("rules")), c?.let { { x: Settings -> x.copy(
+            name = c.optString("name", x.name), cycleDay = c.optInt("cycleDay", x.cycleDay).coerceIn(1, 28), budget = c.optLong("budget", x.budget).coerceAtLeast(0),
+            autoConfirm = c.optBoolean("autoConfirm", x.autoConfirm), notifyDetections = c.optBoolean("notify", x.notifyDetections),
+            theme = ThemeMode.entries.firstOrNull { it.name == c.optString("theme") } ?: x.theme, anyApp = c.optBoolean("anyApp", x.anyApp), antLimit = c.optLong("antLimit", x.antLimit),
+            fundTarget = c.optLong("fundTarget", x.fundTarget), fundPct = c.optInt("fundPct", x.fundPct).coerceIn(0, 100), fare = c.optLong("fare", x.fare), trips = c.optInt("trips", x.trips).coerceIn(0, 8),
+            transportDays = c.optInt("transportDays", x.transportDays).coerceIn(0, 7), bufferPct = c.optInt("bufferPct", x.bufferPct).coerceIn(0, 30),
+            prices = map(c.optJSONObject("prices")).mapNotNull { (k, v) -> v.toLongOrNull()?.let { k to it } }.toMap(),
+            breakfastOut = c.optBoolean("breakfastOut", x.breakfastOut), lunchOut = c.optBoolean("lunchOut", x.lunchOut), dinnerOut = c.optBoolean("dinnerOut", x.dinnerOut),
+            breakfastPrice = c.optLong("breakfastPrice", x.breakfastPrice), lunchPrice = c.optLong("lunchPrice", x.lunchPrice), dinnerPrice = c.optLong("dinnerPrice", x.dinnerPrice), snack = c.optLong("snack", x.snack),
+            adjusts = Adjust.decodeAll(c.optString("adjusts")),
+            swipeRight = SwipeAct.entries.firstOrNull { it.name == c.optString("swipeRight") } ?: x.swipeRight, swipeLeft = SwipeAct.entries.firstOrNull { it.name == c.optString("swipeLeft") } ?: x.swipeLeft,
+        ) } })
     }
 
     fun toCsv(txs: List<Tx>): String = buildString {

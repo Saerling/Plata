@@ -31,13 +31,13 @@ object Notifier {
             })
     }
 
-    fun detected(ctx: Context, t: Tx, hide: Boolean = false) {
+    fun detected(ctx: Context, t: Tx, hide: Boolean = false, cap: String? = null) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         channel(ctx)
         val verb = if (t.kind == Kind.INCOME) "Recibiste" else "Pagaste"
         val where = t.merchant.ifBlank { t.account }
         val amount = if (hide) "$ ••••" else Money.fmt(t.amount)
-        val text = "$verb $amount${if (where.isNotBlank()) " · $where" else ""} · ${t.category}"
+        val text = "$verb $amount${if (where.isNotBlank()) " · $where" else ""} · ${t.category}${if (cap != null) "\n$cap" else ""}"
         val open = PendingIntent.getActivity(ctx, t.id.toInt(), Intent(ctx, MainActivity::class.java).putExtra("tx", t.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(ctx, CH)
@@ -48,7 +48,7 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setColor(0xFF2FA36B.toInt())
+            .setColor(0xFF1F4FD8.toInt())
             // En la pantalla de bloqueo no se ve el monto ni el comercio.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Plata").setContentText("Nuevo movimiento detectado").build())

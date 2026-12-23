@@ -124,7 +124,9 @@ def mide(tag, dir_):
     r["trabajos"] = len(re.findall(r"^\s+JOB .*" + re.escape(PKG), sh("shell", "dumpsys", "jobscheduler"), re.M))
     r["servicios"] = sorted(set(re.findall(re.escape(PKG) + r"/(\.\S+?)[} ]", sh("shell", "dumpsys", "activity", "services", PKG))))
     # Lector solo: el proceso que Android despierta sin haber abierto la app.
-    sh("shell", "am", "kill", PKG); time.sleep(15)
+    lector = PKG + "/" + PKG + ".sys.BankListener"
+    sh("shell", "cmd", "notification", "disallow_listener", lector); sh("shell", "am", "force-stop", PKG); time.sleep(2)
+    sh("shell", "cmd", "notification", "allow_listener", lector); time.sleep(20)
     r["memoria_mb_solo_lector"] = pss() if pid() else None
     errores = sh("shell", "logcat", "-d", "-s", "AndroidRuntime:E")
     r["cierres"] = errores.count("FATAL EXCEPTION")

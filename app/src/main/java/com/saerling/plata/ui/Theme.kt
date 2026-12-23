@@ -1,101 +1,109 @@
 package com.saerling.plata.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import com.saerling.plata.R
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.saerling.plata.R
 import com.saerling.plata.data.ThemeMode
 
 /**
- * Paleta sobria y cálida: claro sobre crema (como Monarch), oscuro casi negro (como Origin).
- * Verde sereno para lo bueno, coral apagado para gastos, un terracota para las etiquetas y ámbar/azul solo para comida y pasajes. Nada de neón.
+ * Blanco y negro (crema de día, negro puro de noche) y un solo acento: el azul de la luz del ícono, para lo que se toca o está encendido.
+ * Verde, rojo y ámbar dicen algo (vas bien, te pasaste, ojo); terracota para las etiquetas. Nada de neón.
  */
 @Immutable
 data class Palette(
     val dark: Boolean,
     val bg: Color, val surface: Color, val surface2: Color, val line: Color,
     val ink: Color, val muted: Color, val faint: Color,
-    val accent: Color, val accentSoft: Color, val expense: Color, val warn: Color, val dock: Color,
-    val label: Color, val food: Color, val bus: Color,
+    val brand: Color, val brandSoft: Color,
+    val good: Color, val expense: Color, val warn: Color,
+    val label: Color, val food: Color, val bus: Color, val dock: Color,
 )
 
 val Light = Palette(
-    false, bg = Color(0xFFF5F1E8), surface = Color(0xFFFFFDF8), surface2 = Color(0xFFEDE7DA), line = Color(0xFFE3DCCD),
-    ink = Color(0xFF17150F), muted = Color(0xFF6C675C), faint = Color(0xFF9F998C),
-    accent = Color(0xFF237A4B), accentSoft = Color(0xFFDCEEDF), expense = Color(0xFFB04538), warn = Color(0xFF946512), dock = Color(0xF2FFFDF8),
-    label = Color(0xFFA54E22), food = Color(0xFFB5772A), bus = Color(0xFF3563C9),
+    false, bg = Color(0xFFF4F2EC), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFE9E5DA), line = Color(0xFFE3DFD4),
+    ink = Color(0xFF17150F), muted = Color(0xFF66625A), faint = Color(0xFF7A766C),
+    brand = Color(0xFF1F4FD8), brandSoft = Color(0xFFE1E8FB),
+    good = Color(0xFF237A4B), expense = Color(0xFFB04538), warn = Color(0xFF8A5D0C),
+    label = Color(0xFFA54E22), food = Color(0xFFB5772A), bus = Color(0xFF3563C9), dock = Color(0xF2FAF8F3),
 )
 
 val Dark = Palette(
-    true, bg = Color(0xFF0B0B0C), surface = Color(0xFF131316), surface2 = Color(0xFF1D1D21), line = Color(0xFF24242A),
-    ink = Color(0xFFF3F1EC), muted = Color(0xFF8F8D87), faint = Color(0xFF5E5D59),
-    accent = Color(0xFF4CC38A), accentSoft = Color(0xFF15321F), expense = Color(0xFFEE7B6F), warn = Color(0xFFE2A94A), dock = Color(0xF2151518),
-    label = Color(0xFFD98B5F), food = Color(0xFFDDA04F), bus = Color(0xFF6E93E6),
+    true, bg = Color(0xFF000000), surface = Color(0xFF141416), surface2 = Color(0xFF242428), line = Color(0xFF242428),
+    ink = Color(0xFFF3F1EC), muted = Color(0xFF9C9A94), faint = Color(0xFF85837D),
+    brand = Color(0xFF8AA9FF), brandSoft = Color(0xFF16224A),
+    good = Color(0xFF4CC38A), expense = Color(0xFFEE7B6F), warn = Color(0xFFE2A94A),
+    label = Color(0xFFD98B5F), food = Color(0xFFDDA04F), bus = Color(0xFF6E93E6), dock = Color(0xF21C1C20),
+)
+
+/** Nord, opcional. */
+val Nord = Palette(
+    true, bg = Color(0xFF2E3440), surface = Color(0xFF3B4252), surface2 = Color(0xFF4C566A), line = Color(0xFF4C566A),
+    ink = Color(0xFFECEFF4), muted = Color(0xFFC3CBD9), faint = Color(0xFFAAB4C5),
+    brand = Color(0xFF88C0D0), brandSoft = Color(0xFF3F5566),
+    good = Color(0xFFA3BE8C), expense = Color(0xFFE39AA1), warn = Color(0xFFEBCB8B),
+    label = Color(0xFFE0A48F), food = Color(0xFFEBCB8B), bus = Color(0xFF81A1C1), dock = Color(0xF2434C5E),
 )
 
 val LocalP = staticCompositionLocalOf { Light }
 val P: Palette @Composable get() = LocalP.current
 
-/** Geist (OFL, Vercel): una sola fuente variable de 165 KB para todo el texto; las cifras usan dígitos tabulares. */
+/** Geist (OFL, Vercel): una sola fuente variable de 165 KB para filas, botones y datos. */
 @OptIn(ExperimentalTextApi::class)
 val Geist = FontFamily(
-    listOf(400, 500, 600, 700).map { w -> Font(R.font.geist, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
+    listOf(400, 500, 600).map { w -> Font(R.font.geist, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
 )
 
-/** Instrument Serif (OFL): títulos con carácter, en recta y cursiva. Recortada a latín: 90 KB las dos. */
+/** Instrument Serif (OFL): portada, títulos y frases. Recortada a latín: 90 KB las dos. */
 val Serif = FontFamily(
-    Font(R.font.instrument_serif, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Normal),
-    Font(R.font.instrument_serif_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+    Font(R.font.instrument_serif, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
 )
 
-/** Geist Mono (OFL) a peso 500, recortada a latín (16 KB): etiquetas en mayúsculas. */
+/** Geist Mono (OFL) a peso 500, recortada a latín (16 KB): solo etiquetas pequeñas en mayúsculas. */
 val Mono = FontFamily(Font(R.font.geist_mono, FontWeight.Medium))
 
+/** Letras de la filosofía: título 36, sección y frases 24, fila 16, detalle 14, etiqueta de máquina 12. Cifras de ancho fijo. */
 object T {
-    /** Cifras con dígitos de ancho fijo: los montos no "bailan" al cambiar. */
-    val hero = TextStyle(fontFamily = Geist, fontSize = 42.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.045).em, fontFeatureSettings = "tnum")
-    val big = TextStyle(fontFamily = Geist, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
-    /** Títulos de pantalla en Instrument Serif. */
-    val title = TextStyle(fontFamily = Serif, fontSize = 34.sp, lineHeight = 38.sp)
-    /** Títulos de hojas y diálogos. */
-    val sheet = TextStyle(fontFamily = Serif, fontSize = 26.sp, lineHeight = 30.sp)
-    val h2 = TextStyle(fontFamily = Geist, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
-    val body = TextStyle(fontFamily = Geist, fontSize = 15.sp, letterSpacing = 0.sp)
-    val bodyM = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    val num = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
-    val small = TextStyle(fontFamily = Geist, fontSize = 13.sp, letterSpacing = 0.sp)
-    val label = TextStyle(fontFamily = Geist, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.02.em)
-    /** El número de hoy: grande y con aire. */
+    val cover = TextStyle(fontFamily = Serif, fontSize = 96.sp, letterSpacing = (-0.03).em)
+    val coverSub = TextStyle(fontFamily = Serif, fontSize = 24.sp)
     val giant = TextStyle(fontFamily = Geist, fontSize = 56.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.04).em, fontFeatureSettings = "tnum", lineHeight = 60.sp)
+    val hero = TextStyle(fontFamily = Geist, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.04).em, fontFeatureSettings = "tnum")
+    val title = TextStyle(fontFamily = Serif, fontSize = 36.sp, lineHeight = 40.sp)
     val serif = TextStyle(fontFamily = Serif, fontSize = 28.sp, lineHeight = 32.sp)
-    val mono = TextStyle(fontFamily = Mono, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.08.em)
+    val sheet = TextStyle(fontFamily = Serif, fontSize = 24.sp, lineHeight = 28.sp)
+    val tab = TextStyle(fontFamily = Serif, fontSize = 18.sp)
+    val big = TextStyle(fontFamily = Geist, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
+    val body = TextStyle(fontFamily = Geist, fontSize = 16.sp)
+    val bodyM = TextStyle(fontFamily = Geist, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    val num = TextStyle(fontFamily = Geist, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val small = TextStyle(fontFamily = Geist, fontSize = 14.sp, fontFeatureSettings = "tnum")
+    val smallM = TextStyle(fontFamily = Geist, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val mono = TextStyle(fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.06.em)
+    /** Ejes de las gráficas y días de la tira: sin espaciar, para que quepan. */
+    val axis = TextStyle(fontFamily = Mono, fontSize = 11.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
 fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
-    val dark = when (mode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
-    val p = if (dark) Dark else Light
-    val scheme = if (dark) darkColorScheme(primary = p.accent, background = p.bg, surface = p.surface, onSurface = p.ink, onBackground = p.ink,
-        surfaceVariant = p.surface2, outline = p.line, onPrimary = Color.Black, surfaceContainerHigh = p.surface, surfaceContainerLow = p.surface)
-    else lightColorScheme(primary = p.accent, background = p.bg, surface = p.surface, onSurface = p.ink, onBackground = p.ink,
-        surfaceVariant = p.surface2, outline = p.line, onPrimary = Color.White, surfaceContainerHigh = p.surface, surfaceContainerLow = p.surface)
-    val type = androidx.compose.material3.Typography().let { t ->
-        t.copy(bodyLarge = t.bodyLarge.copy(fontFamily = Geist), bodyMedium = t.bodyMedium.copy(fontFamily = Geist), labelLarge = t.labelLarge.copy(fontFamily = Geist),
-            titleLarge = t.titleLarge.copy(fontFamily = Geist), headlineSmall = t.headlineSmall.copy(fontFamily = Geist))
-    }
-    CompositionLocalProvider(LocalP provides p) { MaterialTheme(colorScheme = scheme, typography = type, content = content) }
+    val p = when (mode) { ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Dark else Light; ThemeMode.LIGHT -> Light; ThemeMode.DARK -> Dark; ThemeMode.NORD -> Nord }
+    val tinta = remember(p) { Tinta(p.ink) }
+    val sel = remember(p) { TextSelectionColors(p.brand, p.brand.copy(alpha = 0.25f)) }
+    CompositionLocalProvider(LocalP provides p, LocalIndication provides tinta, LocalTextSelectionColors provides sel, content = content)
 }

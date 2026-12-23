@@ -1,0 +1,67 @@
+package com.saerling.plata
+
+import com.saerling.plata.data.Asistente
+import com.saerling.plata.data.Backup
+import com.saerling.plata.data.Dates
+import com.saerling.plata.data.Money
+import com.saerling.plata.data.Nube
+import com.saerling.plata.data.Settings
+import com.saerling.plata.data.SwipeAct
+import com.saerling.plata.data.ThemeMode
+import com.saerling.plata.ui.firstEmoji
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Calendar
+import java.util.TimeZone
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CopiaTest {
+    /** Tu copia en archivo devuelve también los ajustes y lo aprendido, pero nunca la clave. */
+    @Test fun laCopiaDevuelveTodoMenosLaClave() {
+        val base = Muestra.conCambios()
+        val s = base.copy(rules = mapOf("tostao" to "Gasto hormiga"), settings = base.settings.copy(aiKey = "CLAVE", fare = 4100, prices = mapOf("Huevos" to 18_000L),
+            theme = ThemeMode.NORD, swipeRight = SwipeAct.EDIT, lunchOut = true))
+        val txt = Backup.toJson(s, full = true)
+        assertFalse(txt.contains("CLAVE"))
+        val r = Backup.fromJson(txt)
+        assertEquals(s.rules, r.rules)
+        assertEquals(s.settings.copy(aiKey = "MIA"), r.settings!!(Settings(aiKey = "MIA", onboarded = true)))
+        assertEquals(s.txs.size, r.tx.size); assertEquals(s.fund.size, r.fund.size)
+    }
+
+    @Test fun laNubeNoLlevaAjustesNiReglas() {
+        val p = Nube.payload(Muestra.snap().copy(rules = mapOf("tostao" to "Gasto hormiga")))
+        assertFalse(p.contains("\"settings\"")); assertFalse(p.contains("\"rules\""))
+    }
+
+    /** La medianoche rápida da lo mismo que un Calendar, también donde hay cambio de horario. */
+    @Test fun medianoche() {
+        val old = TimeZone.getDefault()
+        try {
+            for (z in listOf("America/Bogota", "America/Santiago", "Europe/Madrid", "Asia/Kolkata")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(z))
+                var t = 1_767_225_600_000L
+                repeat(1500) {
+                    val c = Calendar.getInstance().apply { timeInMillis = t; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                    assertEquals("$z $t", c.timeInMillis, Dates.startOfDay(t))
+                    t += 7 * 3_600_000L + 1234
+                }
+            }
+        } finally { TimeZone.setDefault(old) }
+    }
+
+    /** El widget, el Inicio y el asistente salen de la misma cuenta. */
+    @Test fun elAsistenteDiceLoMismoQueElInicio() {
+        val s = Muestra.snap()
+        assertTrue(Asistente.answer("¿Cuánto me queda?", s).contains(Money.fmt(s.today().plan.today)))
+    }
+
+    /** Al escribir otro emoji, queda el último y entero. */
+    @Test fun ultimoEmoji() { assertEquals("🏠", firstEmoji("🍔🏠")); assertEquals("", firstEmoji("")) }
+}

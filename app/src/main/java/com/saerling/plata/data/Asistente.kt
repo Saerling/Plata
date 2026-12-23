@@ -67,7 +67,7 @@ object Asistente {
             val subs = s.recurring.filter { it.active && it.kind == Kind.EXPENSE }
             val month = subs.sumOf { perMonth(it) }
             val cat = exp.filter { it.category == "Suscripciones" }.sumOf { it.amount }
-            return if (subs.isEmpty() && cat == 0L) "No tengo suscripciones registradas. Agrégalas en Plan › Programados y te aviso antes de cada cobro."
+            return if (subs.isEmpty() && cat == 0L) "No tengo suscripciones registradas. Agrégalas en Plan › Programados y las descuento de lo que puedes gastar antes de que lleguen."
             else "Pagas unos ${Money.fmt(maxOf(month, cat))} al mes en suscripciones y pagos fijos" + if (subs.isNotEmpty()) ": " + subs.take(5).joinToString { "${it.name} ${Money.fmt(it.amount)}" } + "." else "."
         }
         if (l.contains("emergencia") || l.contains("fondo") || l.contains("colchon")) {
@@ -82,8 +82,11 @@ object Asistente {
             return "Tus ingresos $label suman ${Money.fmt(inc.sumOf { it.amount })} en ${inc.size} movimientos."
         }
         if (l.contains("queda") || l.contains("saldo") || l.contains("disponible") || l.contains("alcanza")) {
-            if (sum.budget <= 0) return "Llevas ${Money.fmt(sum.expense)} gastados e ${Money.fmt(sum.income)} de ingresos este ciclo."
-            return "Te quedan ${Money.fmt(maxOf(0, sum.left))} hasta el corte (${sum.daysLeft} días), unos ${Money.fmt(sum.safeToday)} por día. Ya usaste el ${(sum.usedPct * 100).toInt()} % del presupuesto."
+            // Las mismas cuentas del Inicio: dos respuestas distintas para lo mismo no sirven.
+            val v = Stats.survival(s, now = now)
+            if (!v.known) return "Llevas ${Money.fmt(sum.expense)} gastados y ${Money.fmt(sum.income)} de ingresos este ciclo."
+            return "Te quedan ${Money.fmt(maxOf(0, v.money - v.spentToday))} ${until(v)} (${v.daysLeft} ${if (v.daysLeft == 1) "día" else "días"}). Hoy puedes gastar ${Money.fmt(v.today)}." +
+                if (sum.budget > 0) " Ya usaste el ${(sum.usedPct * 100).toInt()} % del presupuesto." else ""
         }
         // ¿cuánto en <categoría o comercio>?
         val cat = s.cats.firstOrNull { l.contains(norm(it.name)) }

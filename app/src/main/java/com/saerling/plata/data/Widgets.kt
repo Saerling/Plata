@@ -11,7 +11,7 @@ import com.saerling.plata.MainActivity
 import com.saerling.plata.PlataApp
 import com.saerling.plata.R
 
-/** Widget con RemoteViews (sin Glance): se repinta solo cuando cambian los datos, nunca por reloj. */
+/** Widget con RemoteViews (sin Glance): se repinta cuando cambian los datos y cada 6 horas, para que la cifra de hoy no sea la de ayer. */
 class SafeWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         val repo = PlataApp.instance.repo
@@ -29,13 +29,14 @@ object Widgets {
     }
 
     fun paint(ctx: Context, mgr: AppWidgetManager, ids: IntArray, s: Snapshot) {
-        val sum = Stats.summary(s)
+        // La misma cuenta del Inicio: el widget y la app dicen el mismo número.
+        val t = s.today()
         val hide = s.settings.hideAmounts
         val v = RemoteViews(ctx.packageName, R.layout.widget_safe)
-        v.setTextViewText(R.id.w_value, if (hide) "$ ••••" else Money.fmt(sum.safeToday))
-        v.setTextViewText(R.id.w_sub, if (sum.budget > 0) "Seguro para gastar hoy · ${sum.daysLeft} días al corte" else "Fija tu presupuesto en Plata")
-        v.setTextViewText(R.id.w_spent, if (hide) "" else "Gastado ${Money.short(sum.expense)} de ${Money.short(sum.budget)}")
-        v.setProgressBar(R.id.w_bar, 100, (sum.usedPct * 100).toInt().coerceIn(0, 100), false)
+        v.setTextViewText(R.id.w_value, if (!s.loaded || !t.plan.known) "—" else if (hide) "$ ••••" else Money.fmt(t.plan.today))
+        v.setTextViewText(R.id.w_sub, if (t.plan.known || !s.loaded) "Hoy puedes gastar" else "Registra tu ingreso en Plata")
+        v.setTextViewText(R.id.w_spent, if (hide || !t.plan.known) "" else "Te quedan ${Money.short(maxOf(0, t.plan.money - t.plan.spentToday))} para ${t.plan.daysLeft} ${if (t.plan.daysLeft == 1) "día" else "días"}")
+        v.setProgressBar(R.id.w_bar, 100, (t.sum.usedPct * 100).toInt().coerceIn(0, 100), false)
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         v.setOnClickPendingIntent(R.id.w_add, PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_ADD), PendingIntent.FLAG_IMMUTABLE))
         mgr.updateAppWidget(ids, v)

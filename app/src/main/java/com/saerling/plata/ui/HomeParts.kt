@@ -1,7 +1,5 @@
 package com.saerling.plata.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,13 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,12 +62,12 @@ private fun weekday(ts: Long) = Calendar.getInstance().apply { timeInMillis = ts
 private fun dayOfMonth(ts: Long) = Calendar.getInstance().apply { timeInMillis = ts }.get(Calendar.DAY_OF_MONTH)
 
 /** "PLATA · VIE 18 DIC" */
-fun dateLabel(now: Long = System.currentTimeMillis()) = "PLATA · ${wd[weekday(now)]} ${Dates.short(now)}".uppercase()
+fun dateLabel(now: Long) = "PLATA · ${wd[weekday(now)]} ${Dates.short(now)}".uppercase()
 
 /** "mar 29" */
 private fun dayShort(ts: Long) = "${wd[weekday(ts)]} ${dayOfMonth(ts)}"
 
-private fun ago(ts: Long, now: Long = System.currentTimeMillis()): String {
+private fun ago(ts: Long, now: Long): String {
     val m = max(0, (now - ts) / 60_000)
     return when {
         m < 1 -> "recién"
@@ -87,31 +79,33 @@ private fun ago(ts: Long, now: Long = System.currentTimeMillis()): String {
 
 /** De qué tan reciente es el dato: el último pago que Plata leyó solo. */
 @Composable
-fun Fresh(txs: List<Tx>, modifier: Modifier = Modifier) {
+fun Fresh(txs: List<Tx>, now: Long, modifier: Modifier = Modifier) {
     val p = P
-    val last = remember(txs) { txs.filter { it.source == Source.NOTIF }.maxByOrNull { it.ts } }
-    val text = if (last == null) "Esperando el primer pago" else "Último aviso de ${last.account.ifBlank { "tu banco" }}, ${ago(last.ts)}"
-    Row(modifier.border(1.dp, p.line, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(if (last == null) p.faint else p.accent))
+    val last = remember(txs) { txs.firstOrNull { it.source == Source.NOTIF } }
+    val text = if (last == null) "Esperando el primer pago" else "${last.account.ifBlank { "Tu banco" }}, ${ago(last.ts, now)}"
+    Row(modifier.semantics(mergeDescendants = true) { contentDescription = if (last == null) text else "Último aviso de $text" }.border(1.dp, p.line, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(if (last == null) p.faint else p.good))
         Spacer(Modifier.width(6.dp))
-        Text(text, style = T.small.copy(fontSize = 12.sp), color = p.muted, maxLines = 1)
+        Text(text, style = T.small.copy(fontSize = 13.sp), color = p.muted, maxLines = 1)
     }
 }
 
-/** Lo primero que ves: cuánto puedes gastar hoy, grande, y para cuántos días alcanza lo que queda. */
+/** Cuánto puedes gastar hoy, grande, para qué es y para cuántos días alcanza lo que queda. */
 @Composable
-fun TodayHero(v: Survival, cycleEnd: Long) {
+fun TodayHero(v: Survival, cycleEnd: Long, onSimulate: () -> Unit, onAsk: () -> Unit) {
     val p = P
     val hide = LocalHide.current
-    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
-        Text(buildAnnotatedString { append("Hoy puedes "); withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("gastar") } }, style = T.serif, color = p.ink)
-        CountingMoney(v.today, T.giant, if (v.known && v.verdict == Verdict.SHORT) p.expense else p.ink)
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp)) {
+        Text(remember { buildAnnotatedString { append("Hoy puedes "); withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("gastar") } } }, style = T.serif)
         if (v.known) {
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                val t = money(v.today, hide)
+                Rolling(t, fitted(t, T.giant, maxWidth), if (v.verdict == Verdict.SHORT) p.expense else p.ink)
+            }
             // Para qué es esa plata, en una frase: sin esto no se sabe si es para comer, para pasajes o para gustos.
-            Text(forWhat(v, hide), style = T.small.copy(fontSize = 14.sp), color = p.ink)
+            Text(forWhat(v, hide), style = T.body)
             Spacer(Modifier.height(6.dp))
         }
-        Spacer(Modifier.height(2.dp))
         val left = v.money - v.spentToday
         Text(
             if (!v.known) buildAnnotatedString { append("Registra tu ingreso del mes o fija un presupuesto en Plan, y te digo cuánto puedes gastar cada día.") }
@@ -120,8 +114,13 @@ fun TodayHero(v: Survival, cycleEnd: Long) {
                 withStyle(SpanStyle(color = p.ink, fontWeight = FontWeight.Medium)) { append("${v.daysLeft} ${if (v.daysLeft == 1) "día" else "días"}") }
                 append(if (v.payday > 0) ". Te pagan el ${dayShort(v.payday)}." else ". Tu ciclo cierra el ${dayShort(cycleEnd)}.")
             },
-            style = T.small.copy(fontSize = 14.sp), color = p.muted,
+            style = T.body, color = p.muted,
         )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("¿Y si gasto…?", Modifier.weight(1f), onClick = onSimulate)
+            PillButton("Cómo rendirla", Modifier.weight(1f), primary = false, onClick = onAsk)
+        }
     }
 }
 
@@ -148,13 +147,13 @@ fun forWhat(v: Survival, hide: Boolean): String {
 fun PaceCard(pace: Pace) {
     val p = P
     val hide = LocalHide.current
-    val tone = when (pace.level) { 0 -> p.accent; 1 -> p.warn; else -> p.expense }
+    val tone = when (pace.level) { 0 -> p.good; 1 -> p.warn; else -> p.expense }
     val title = when (pace.level) { 0 -> "Vas bien"; 1 -> "Vas justo"; else -> "Vas rápido" }
     val line = if (pace.delta >= 0) "Gastaste ${money(pace.delta, hide)} menos de lo que tocaba hasta hoy."
     else "Vas ${money(-pace.delta, hide)} por encima de lo que tocaba hasta hoy."
-    Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+    Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Gauge(pace.spentFrac, pace.elapsed, tone, Modifier.size(150.dp, 86.dp).semantics { contentDescription = "$title. $line" })
+            Gauge(pace.spentFrac, pace.elapsed, tone, Modifier.size(136.dp, 80.dp).semantics { contentDescription = "$title. $line" })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("RITMO DEL MES", style = T.mono, color = p.label)
@@ -170,8 +169,9 @@ fun PaceCard(pace: Pace) {
 @Composable
 private fun Gauge(value: Float, mark: Float, tone: Color, modifier: Modifier) {
     val p = P
-    val a by animateFloatAsState(value.coerceIn(0f, 1f), tween(900, easing = Smooth), label = "gauge")
+    val grow = grown(value.coerceIn(0f, 1f))
     Canvas(modifier) {
+        val a = grow.value
         val n = 41
         val cx = size.width / 2; val cy = size.height - 6.dp.toPx()
         val r1 = min(size.width / 2, size.height) - 8.dp.toPx(); val r2 = r1 - 13.dp.toPx()
@@ -192,22 +192,24 @@ private fun Gauge(value: Float, mark: Float, tone: Color, modifier: Modifier) {
 }
 
 /** Cómo se reparte lo de hoy: comida y pasajes primero, lo libre aparte. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SplitToday(v: Survival, realFood: Long?, onSimulate: () -> Unit, onAsk: () -> Unit) {
+fun SplitToday(v: Survival, realFood: Long?) {
     val p = P
     val hide = LocalHide.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         if (v.known) {
-            val parts = listOf(v.splitFood to p.food, v.splitBus to p.bus, v.splitFree to p.accent).filter { it.first > 0 }
+            val parts = listOf(v.splitFood to p.food, v.splitBus to p.bus, v.splitFree to p.good).filter { it.first > 0 }
             if (parts.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     parts.forEach { (amt, c) -> Box(Modifier.weight(amt.toFloat()).fillMaxSize().background(c)) }
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Legend("Comida", money(v.splitFood, hide) + if (v.verdict == Verdict.SHORT && v.splitFood < v.foodDay) " de ${money(v.foodDay, hide)}" else "")
-                Legend("Pasajes", money(v.splitBus, hide)); Legend("Gustos", money(v.splitFree, hide))
+                Legend("Pasajes", money(v.splitBus, hide))
+                Legend("Gustos", money(v.splitFree, hide))
             }
             if (realFood != null && realFood > v.foodDay * 12 / 10) {
                 Spacer(Modifier.height(8.dp))
@@ -220,17 +222,12 @@ fun SplitToday(v: Survival, realFood: Long?, onSimulate: () -> Unit, onAsk: () -
             }
             Spacer(Modifier.height(8.dp))
             Text(warn, style = T.small, color = when (v.verdict) { Verdict.OK -> p.muted; Verdict.TIGHT -> p.warn; Verdict.SHORT -> p.expense })
-            val told = remember(v.adjusts) { v.adjusts.filter { it.kind != com.saerling.plata.data.AdjKind.PAYDAY }.map { com.saerling.plata.data.Market.describe(it) } }
+            val told = remember(v.adjusts, hide) { v.adjusts.filter { it.kind != com.saerling.plata.data.AdjKind.PAYDAY }.map { com.saerling.plata.data.Market.describe(it, hide = hide) } }
             if (told.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text("Contando: " + told.take(2).joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + if (told.size > 2) " y ${told.size - 2} más." else ".",
                     style = T.small, color = p.muted, maxLines = 2)
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("¿Y si gasto…?", Modifier.weight(1f), primary = false, onClick = onSimulate)
-            PillButton("Cómo rendirla", Modifier.weight(1f), primary = false, onClick = onAsk)
         }
     }
 }
@@ -248,7 +245,7 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
     val hide = LocalHide.current
     val pts = remember(o) { o.past + o.future }
     val end = o.endBalance
-    Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+    Panel(Modifier.fillMaxWidth()) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (payday) "TU SALDO HASTA EL PAGO" else "TU SALDO HASTA EL CORTE", style = T.mono, color = p.label, modifier = Modifier.weight(1f))
@@ -290,14 +287,14 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
                         drawCircle(p.food, 3.dp.toPx(), Offset(x(pt.ts), y(pt.balance)))
                     }
                     val last = o.future.last()
-                    drawCircle(if (last.balance >= 0) p.accent else p.expense, 3.5f.dp.toPx(), Offset(x(last.ts), y(last.balance)))
+                    drawCircle(if (last.balance >= 0) p.good else p.expense, 3.5f.dp.toPx(), Offset(x(last.ts), y(last.balance)))
                 }
                 drawCircle(p.surface, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)))
                 drawCircle(p.ink, 4.dp.toPx(), Offset(x(now.ts), y(now.balance)), style = Stroke(2.dp.toPx()))
             }
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth()) {
-                val axis = T.mono.copy(fontSize = 10.5.sp, letterSpacing = 0.04.sp)
+                val axis = T.axis
                 Text(Dates.short(pts.first().ts).uppercase(), style = axis, color = p.muted, modifier = Modifier.align(Alignment.CenterStart))
                 if (o.future.isNotEmpty()) {
                     // "HOY" va debajo del punto de hoy; si queda pegado a un borde se omite para no montarse.
@@ -313,13 +310,13 @@ fun OutlookCard(o: Outlook, payday: Boolean) {
 
 /** Los próximos 12 días, con lo que viene marcado, y las dos cosas más cercanas dichas en palabras. */
 @Composable
-fun Soon(events: List<Upcoming>, onOpen: () -> Unit) {
+fun Soon(events: List<Upcoming>, now: Long, onOpen: () -> Unit) {
     val p = P
     val hide = LocalHide.current
-    val t0 = Dates.startOfDay(System.currentTimeMillis())
+    val t0 = Dates.startOfDay(now)
     val days = remember(t0) { generateSequence(t0) { Dates.startOfDay(it + Dates.DAY + Dates.DAY / 4) }.take(12).toList() }
-    fun color(k: UpKind) = when (k) { UpKind.PAY -> p.accent; UpKind.CUT -> p.muted; else -> p.food }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpen).padding(horizontal = 4.dp, vertical = 2.dp)) {
+    fun color(k: UpKind) = when (k) { UpKind.PAY -> p.good; UpKind.CUT -> p.muted; else -> p.food }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Ver en Plan", onClick = onOpen).padding(horizontal = 4.dp, vertical = 2.dp)) {
         Text("LO QUE VIENE", style = T.mono, color = p.label)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -327,11 +324,11 @@ fun Soon(events: List<Upcoming>, onOpen: () -> Unit) {
                 val today = i == 0
                 val ev = events.firstOrNull { Dates.startOfDay(it.ts) == d }
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (today) p.ink else Color.Transparent)
-                        .border(1.dp, if (today) p.ink else p.line, RoundedCornerShape(9.dp)).padding(vertical = 5.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (today) p.ink else Color.Transparent)
+                        .border(1.dp, if (today) p.ink else p.line, RoundedCornerShape(12.dp)).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(wdLetter[weekday(d)], style = T.mono.copy(fontSize = 10.sp), color = if (today) p.bg.copy(alpha = 0.7f) else p.muted)
+                    Text(wdLetter[weekday(d)], style = T.axis, color = if (today) p.bg.copy(alpha = 0.7f) else p.muted)
                     Text("${dayOfMonth(d)}", style = T.small.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = if (today) p.bg else p.ink)
                     Box(Modifier.padding(top = 2.dp).size(5.dp).clip(CircleShape).background(if (ev != null) color(ev.kind) else Color.Transparent))
                 }
@@ -362,11 +359,9 @@ fun Soon(events: List<Upcoming>, onOpen: () -> Unit) {
 fun FundRow(e: Emergency, onFund: () -> Unit) {
     val p = P
     val hide = LocalHide.current
-    Panel(Modifier.fillMaxWidth(), pad = 14.dp, onClick = onFund) {
+    Panel(Modifier.fillMaxWidth(), onClick = onFund) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(p.accentSoft), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Shield, null, tint = p.accent, modifier = Modifier.size(20.dp))
-            }
+            Bubble(Ico.Shield, size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("FONDO DE EMERGENCIA", style = T.mono, color = p.label)
@@ -375,16 +370,14 @@ fun FundRow(e: Emergency, onFund: () -> Unit) {
                     Text(money(e.balance, hide), style = T.num.copy(fontSize = 17.sp), color = p.ink)
                     Text(
                         if (e.balance <= 0) "  Empieza hoy" else "  " + String.format(java.util.Locale("es"), "%.1f", e.months) + " meses cubiertos",
-                        style = T.small, color = if (e.balance > 0) p.accent else p.muted,
+                        style = T.small, color = if (e.balance > 0) p.good else p.muted,
                     )
                 }
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(p.surface2)) {
-                    Box(Modifier.fillMaxWidth(e.pct.coerceIn(0f, 1f)).height(4.dp).clip(CircleShape).background(p.accent))
-                }
+                Bar(e.pct, p.good, 4.dp)
             }
             Spacer(Modifier.width(10.dp))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = p.muted)
+            Icon(Ico.Right, null, Modifier.size(20.dp), p.muted)
         }
     }
 }

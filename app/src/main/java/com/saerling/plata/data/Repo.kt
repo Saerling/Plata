@@ -12,9 +12,13 @@ import kotlinx.coroutines.runBlocking
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, NORD }
+
+/** Qué hace deslizar un movimiento hacia cada lado. */
+enum class SwipeAct(val label: String) { NONE("Nada"), REPEAT("Repetir hoy"), EDIT("Editar"), DELETE("Borrar, con deshacer") }
 
 data class Settings(
     val name: String = "",
@@ -51,9 +55,13 @@ data class Settings(
     val adjusts: List<Adjust> = emptyList(),
     /** Copia privada en la nube para consultarla con Claude (apagada por defecto). */
     val cloudOn: Boolean = false,
+    val swipeRight: SwipeAct = SwipeAct.REPEAT, val swipeLeft: SwipeAct = SwipeAct.DELETE,
 ) {
     val food: FoodProfile get() = FoodProfile(breakfastOut, lunchOut, dinnerOut, breakfastPrice, lunchPrice, dinnerPrice, snack, prices)
 }
+
+/** Todo lo que el Inicio y el Plan muestran de hoy, calculado una sola vez. */
+class Today(val day: Long, val sum: Summary, val plan: Survival, val ahead: AheadView, val fund: Emergency, val realFood: Long?)
 
 data class Snapshot(
     val txs: List<Tx> = emptyList(),
@@ -69,6 +77,16 @@ data class Snapshot(
     val pending: List<Tx> by lazy { txs.filter { it.pending } }
     val fundBalance: Long by lazy { fund.sumOf { it.amount } }
     fun cat(name: String): Category = catMap[name] ?: Category(name, "•", 0xFFADB5BD)
+
+    @Volatile private var cache: Today? = null
+    /** Se calcula en el hilo de datos al cargar y se reusa hasta que cambie algo o empiece otro día. */
+    fun today(now: Long = System.currentTimeMillis()): Today {
+        val d = Dates.startOfDay(now)
+        cache?.let { if (it.day == d) return it }
+        val sum = Stats.summary(this, now)
+        val plan = Stats.survival(this, now = now, sum = sum)
+        return Today(d, sum, plan, Stats.ahead(this, plan, now, sum), Stats.emergency(this, now), Stats.realFoodDay(this, now)).also { cache = it }
+    }
 }
 
 /**
@@ -92,7 +110,10 @@ class Repo(private val ctx: Context) {
     }
 
     private fun reload() {
-        _state.value = Snapshot(db.allTx(), db.categories(), db.rules(), db.recurring(), db.goals(), db.fund(), readSettings(), loaded = true)
+        val fresh = Snapshot(db.allTx(), db.categories(), db.rules(), db.recurring(), db.goals(), db.fund(), readSettings(), loaded = true)
+        fresh.today()
+        // Si un ajuste cambió mientras se leía la base, manda el ajuste nuevo.
+        _state.update { cur -> if (cur.settings == fresh.settings || !cur.loaded) fresh else fresh.copy(settings = cur.settings) }
         Nube.push(ctx, _state.value)
         Widgets.refresh(ctx)
     }
@@ -106,7 +127,7 @@ class Repo(private val ctx: Context) {
     private fun readSettings() = Settings(
         prefs.getString("name", "") ?: "", prefs.getInt("cycleDay", 1), prefs.getLong("budget", 0),
         prefs.getBoolean("autoConfirm", false), prefs.getBoolean("notify", true), prefs.getBoolean("hide", false),
-        prefs.getBoolean("lock", false), ThemeMode.entries[prefs.getInt("theme", 0)], prefs.getBoolean("anyApp", false),
+        prefs.getBoolean("lock", false), ThemeMode.entries.getOrElse(prefs.getInt("theme", 0)) { ThemeMode.SYSTEM }, prefs.getBoolean("anyApp", false),
         prefs.getLong("antLimit", 20_000), prefs.getBoolean("onboarded", false),
         prefs.getLong("fundTarget", 0), prefs.getInt("fundPct", 0), prefs.getBoolean("autoUpdate", true),
         prefs.getLong("fare", 3_550), prefs.getInt("trips", 2), prefs.getInt("transportDays", 5), prefs.getInt("bufferPct", 8),
@@ -116,12 +137,15 @@ class Repo(private val ctx: Context) {
         prefs.getBoolean("aiOn", false), prefs.getString("aiKey", "") ?: "", prefs.getString("aiModel", "gemini-3.6-flash") ?: "gemini-3.6-flash",
         Adjust.decodeAll(prefs.getString("adjust", "") ?: ""),
         prefs.getBoolean("cloudOn", false),
+        SwipeAct.entries.getOrElse(prefs.getInt("swR", 1)) { SwipeAct.REPEAT }, SwipeAct.entries.getOrElse(prefs.getInt("swL", 3)) { SwipeAct.DELETE },
     )
 
     fun settings(): Settings = _state.value.settings
 
     fun update(f: (Settings) -> Settings) {
-        val s = f(_state.value.settings)
+        val old = _state.value.settings
+        val s = f(old)
+        if (s == old) return
         prefs.edit().putString("name", s.name).putInt("cycleDay", s.cycleDay).putLong("budget", s.budget)
             .putBoolean("autoConfirm", s.autoConfirm).putBoolean("notify", s.notifyDetections).putBoolean("hide", s.hideAmounts)
             .putBoolean("lock", s.lock).putInt("theme", s.theme.ordinal).putBoolean("anyApp", s.anyApp)
@@ -132,8 +156,9 @@ class Repo(private val ctx: Context) {
             .putBoolean("bOut", s.breakfastOut).putBoolean("lOut", s.lunchOut).putBoolean("dOut", s.dinnerOut)
             .putLong("bPrice", s.breakfastPrice).putLong("lPrice", s.lunchPrice).putLong("dPrice", s.dinnerPrice).putLong("snack", s.snack)
             .putBoolean("aiOn", s.aiEnabled).putString("aiKey", s.aiKey).putString("aiModel", s.aiModel)
-            .putString("adjust", Adjust.encodeAll(s.adjusts)).putBoolean("cloudOn", s.cloudOn).apply()
-        _state.value = _state.value.copy(settings = s)
+            .putString("adjust", Adjust.encodeAll(s.adjusts)).putBoolean("cloudOn", s.cloudOn)
+            .putInt("swR", s.swipeRight.ordinal).putInt("swL", s.swipeLeft.ordinal).apply()
+        _state.update { it.copy(settings = s) }
         Nube.push(ctx, _state.value)
         Widgets.refresh(ctx)
     }
@@ -159,7 +184,30 @@ class Repo(private val ctx: Context) {
 
     fun addFund(amount: Long, note: String) = write { if (amount != 0L) db.addFund(FundMove(amount = amount, note = note)) }
     fun deleteFund(id: Long) = write { db.deleteFund(id) }
-    fun importFund(list: List<FundMove>) = write { list.forEach(db::addFund) }
+    fun restoreFund(m: FundMove) = write { db.addFund(m) }
+
+    /** Restaura una copia de una sola vez, sin repetir lo que ya está (importar dos veces la misma copia no duplica nada). */
+    fun importBackup(r: Backup.Restored) {
+        r.settings?.let { f -> update(f) }
+        write {
+            db.inTransaction {
+                r.cats.forEach(db::upsertCategory)
+                val rec = db.recurring().map { listOf(it.name, it.amount, it.period, it.kind) }.toSet()
+                r.rec.filter { listOf(it.name, it.amount, it.period, it.kind) !in rec }.forEach(db::upsertRecurring)
+                val goals = db.goals().map { it.name to it.target }.toSet()
+                r.goals.filter { it.name to it.target !in goals }.forEach(db::upsertGoal)
+                val fund = db.fund().map { Triple(it.ts, it.amount, it.note) }.toSet()
+                r.fund.filter { Triple(it.ts, it.amount, it.note) !in fund }.forEach(db::addFund)
+                r.rules.forEach { (k, v) -> db.learn(k, v) }
+                newOnly(r.tx).forEach { db.upsertTx(it) }
+            }
+        }
+    }
+
+    private fun newOnly(list: List<Tx>): List<Tx> {
+        val have = db.allTx().mapTo(HashSet()) { listOf(it.ts, it.amount, it.kind, it.merchant) }
+        return list.filter { listOf(it.ts, it.amount, it.kind, it.merchant) !in have }
+    }
 
     fun confirm(t: Tx) = save(t.copy(pending = false))
     fun confirmAll() = write { _state.value.pending.forEach { val t = it.copy(pending = false); db.upsertTx(t); autoFund(t) } }
@@ -177,7 +225,7 @@ class Repo(private val ctx: Context) {
         list.forEach(::autoFund)
     }
 
-    fun importAll(list: List<Tx>) = write { db.insertMany(list) }
+    fun importAll(list: List<Tx>) = write { db.insertMany(newOnly(list)) }
 
     /** Llega desde el lector de notificaciones. Devuelve el movimiento guardado, o null si era repetido. */
     fun onDetected(d: Detected): Tx? = runBlocking(one) {
@@ -213,7 +261,8 @@ class Repo(private val ctx: Context) {
     fun deleteRecurring(id: Long) = write { db.deleteRecurring(id) }
     fun saveGoal(g: Goal) = write { db.upsertGoal(g) }
     fun deleteGoal(id: Long) = write { db.deleteGoal(id) }
-    fun wipe() = write { db.wipe() }
+    /** Lo que dijiste de los próximos días habla de datos que ya no están: se borra con ellos. */
+    fun wipe() { update { it.copy(adjusts = emptyList()) }; write { db.wipe() } }
 
     /** Los pagos programados vencidos se registran al abrir la app: sin alarmas ni trabajos en segundo plano. */
     private fun applyRecurring() = db.inTransaction {
@@ -233,5 +282,28 @@ class Repo(private val ctx: Context) {
         }
     }
 
-    fun refreshRecurring() = write { applyRecurring() }
+    /** Solo toca la base si de verdad venció algo: volver a la app no cuesta una recarga completa. */
+    fun refreshRecurring() {
+        val s = _state.value
+        if (!s.loaded) { load(); return }
+        val now = System.currentTimeMillis()
+        if (s.recurring.any { it.active && it.next <= now }) write { applyRecurring() }
+    }
+
+    /** Lo que ya llevas gastado del tope de su categoría con este movimiento, si pasa del 80 %; null si no hay nada que avisar. */
+    fun capNotice(t: Tx): String? {
+        if (t.kind != Kind.EXPENSE) return null
+        val s = _state.value
+        val cap = s.cat(t.category).budget
+        if (cap <= 0) return null
+        val start = Dates.cycleStart(System.currentTimeMillis(), s.settings.cycleDay)
+        if (t.ts < start) return null
+        val spent = s.txs.sumOf { if (it.id != t.id && !it.pending && it.kind == Kind.EXPENSE && it.category == t.category && it.ts >= start) it.amount else 0L }
+        val total = spent + t.amount
+        return when {
+            total > cap && spent <= cap -> "Con esto pasas el tope de ${t.category}"
+            total * 10 >= cap * 8 && spent * 10 < cap * 8 -> "Con esto llegas al ${total * 100 / cap} % del tope de ${t.category}"
+            else -> null
+        }
+    }
 }

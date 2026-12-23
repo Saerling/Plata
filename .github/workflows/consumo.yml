@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       versiones: { description: "Versiones publicadas a comparar", required: true, default: "v0.1.22" }
-permissions: { contents: read }
+permissions: { contents: write }
 env: { ANDROID_AVD_HOME: /home/runner/.android/avd }
 jobs:
   medir:
@@ -36,6 +36,13 @@ jobs:
           export PATH=$PATH:$ANDROID_HOME/platform-tools
           read -ra V <<< "$VERSIONES"
           python3 .github/scripts/consumo.py "${V[@]}"
-      - uses: actions/upload-artifact@v4
+      # Medidas y fotos quedan en la rama «consumo», para verlas en GitHub sin descargar nada.
+      - name: Publicar en la rama «consumo»
         if: always()
-        with: { name: consumo, path: "consumo", if-no-files-found: ignore }
+        run: |
+          [ -d consumo ] || exit 0
+          cd consumo && git init -q -b consumo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Consumo de ${{ inputs.versiones }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:consumo

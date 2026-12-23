@@ -1,50 +1,61 @@
 package com.saerling.plata
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
-import android.view.WindowManager
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import com.saerling.plata.ui.PillButton
-import java.io.File
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
-import android.widget.Toast
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
-import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.saerling.plata.data.Adjust
+import com.saerling.plata.data.Asistente
 import com.saerling.plata.data.Backup
 import com.saerling.plata.data.Category
+import com.saerling.plata.data.Dates
+import com.saerling.plata.data.FundMove
 import com.saerling.plata.data.Goal
+import com.saerling.plata.data.Ia
 import com.saerling.plata.data.Kind
+import com.saerling.plata.data.Market
+import com.saerling.plata.data.Nube
 import com.saerling.plata.data.Recurring
 import com.saerling.plata.data.Repo
 import com.saerling.plata.data.Source
@@ -52,14 +63,18 @@ import com.saerling.plata.data.Tx
 import com.saerling.plata.detect.Draft
 import com.saerling.plata.detect.ReceiptParser
 import com.saerling.plata.sys.BankListener
+import com.saerling.plata.sys.Updater
 import com.saerling.plata.ui.Actions
 import com.saerling.plata.ui.App
-import com.saerling.plata.ui.Logo
+import com.saerling.plata.ui.Cover
+import com.saerling.plata.ui.Notice
 import com.saerling.plata.ui.Overlay
-import com.saerling.plata.ui.P
+import com.saerling.plata.ui.PillButton
 import com.saerling.plata.ui.PlataTheme
+import com.saerling.plata.ui.light
+import java.io.File
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_ADD = "com.saerling.plata.action.ADD"
         const val ACTION_VOICE = "com.saerling.plata.action.VOICE"
@@ -70,8 +85,12 @@ class MainActivity : FragmentActivity() {
     private var overlay by mutableStateOf<Overlay?>(null)
     private var access by mutableStateOf(false)
     private var unlocked by mutableStateOf(false)
-    private var update by mutableStateOf(com.saerling.plata.sys.Updater.found)
-    private var pendingTx by mutableStateOf(0L)
+    private var update by mutableStateOf(Updater.found)
+    private var pendingTx by mutableLongStateOf(0L)
+    /** La hora con la que se calcula «hoy»: se refresca al volver, para no mostrar las cifras de ayer. */
+    private var now by mutableLongStateOf(System.currentTimeMillis())
+    /** Cuándo se abrió la cámara, el dictado o un archivo: volver de ahí no pide la huella otra vez. */
+    private var away = 0L
 
     private var onVoice: ((String) -> Unit)? = null
     private var onPhoto: ((Draft?) -> Unit)? = null
@@ -94,12 +113,17 @@ class MainActivity : FragmentActivity() {
     private val openDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::importFrom) }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    private val keyguardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) unlocked = true }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         super.onCreate(savedInstanceState)
+        if (repo.settings().lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         repo.load()
-        handle(intent)
-        if (repo.settings().autoUpdate && com.saerling.plata.sys.Updater.due(this)) checkUpdate(manual = false)
+        // Al recrearse o volver desde Recientes, Android entrega otra vez el mismo intent: sin esto se reabría el registro.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
+        if (repo.settings().autoUpdate && Updater.due(this)) checkUpdate(manual = false)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
         setContent {
             val s by repo.state.collectAsStateWithLifecycle()
             PlataTheme(s.settings.theme) {
@@ -107,18 +131,16 @@ class MainActivity : FragmentActivity() {
                     if (s.settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 if (s.settings.lock && !unlocked) {
-                    Box(Modifier.fillMaxSize().background(P.bg), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Logo(56.dp)
-                            Spacer(Modifier.height(24.dp))
-                            PillButton("Desbloquear") { authenticate() }
-                        }
+                    SideEffect { bars.isAppearanceLightStatusBars = false; bars.isAppearanceLightNavigationBars = false }
+                    Box(Modifier.fillMaxSize().light(moving = false)) {
+                        Cover(null, null, null, false)
+                        PillButton("Desbloquear", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp), primary = false) { authenticate() }
                     }
                 } else {
                     LaunchedEffect(pendingTx, s.loaded) {
                         if (pendingTx != 0L && s.loaded) { s.txs.firstOrNull { it.id == pendingTx }?.let { overlay = Overlay.Edit(it) }; pendingTx = 0L }
                     }
-                    App(s, actions, overlay = overlay, update = update, onOverlay = { overlay = it })
+                    App(s, actions, overlay = overlay, update = update, now = now, onLightBars = { bars.isAppearanceLightStatusBars = it; bars.isAppearanceLightNavigationBars = it }, onOverlay = { overlay = it })
                 }
             }
         }
@@ -131,29 +153,31 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        now = System.currentTimeMillis()
         access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
-        if (access && Build.VERSION.SDK_INT >= 24) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
+        // Solo si Android soltó el lector (pasa tras actualizar la app).
+        if (access && !BankListener.connected) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
+        if (away != 0L && SystemClock.elapsedRealtime() - away > 3 * 60_000) unlocked = false
+        away = 0L
         if (repo.settings().lock && !unlocked) authenticate() else unlocked = true
         if (repo.state.value.loaded) {
             repo.refreshRecurring()
             // Lo que ya pasó (una fecha de pago vencida, días sin pasaje que terminaron) se borra solo.
-            val adj = repo.settings().adjusts
-            val live = com.saerling.plata.data.Market.live(adj, System.currentTimeMillis())
-            if (live.size != adj.size) repo.update { it.copy(adjusts = live) }
+            repo.update { val live = Market.live(it.adjusts, now); if (live.size != it.adjusts.size) it.copy(adjusts = live) else it }
         }
         // El instalador solo se abre con Plata al frente; si la descarga terminó mientras estabas fuera, se abre al volver.
-        com.saerling.plata.sys.Updater.onReady = { uri -> runOnUiThread { runCatching { com.saerling.plata.sys.Updater.install(this, uri) }.onFailure { toast("No se pudo abrir el instalador") } } }
-        com.saerling.plata.sys.Updater.ready?.let { com.saerling.plata.sys.Updater.onReady?.invoke(it) }
+        Updater.onReady = { uri -> runOnUiThread { Notice.now = null; runCatching { Updater.install(this, uri) }.onFailure { toast("No se pudo abrir el instalador") } } }
+        Updater.ready?.let { Updater.onReady?.invoke(it) }
     }
 
     override fun onPause() {
         super.onPause()
-        com.saerling.plata.sys.Updater.onReady = null
+        Updater.onReady = null
     }
 
     override fun onStop() {
         super.onStop()
-        if (repo.settings().lock && !isChangingConfigurations) unlocked = false
+        if (repo.settings().lock && !isChangingConfigurations && away == 0L) unlocked = false
     }
 
     private fun handle(i: Intent?) {
@@ -167,30 +191,40 @@ class MainActivity : FragmentActivity() {
         if (tx != 0L) pendingTx = tx
     }
 
+    private var asking = false
+
+    /** Huella, cara o el PIN del teléfono, con el diálogo de Android. */
     private fun authenticate() {
-        val bm = BiometricManager.from(this)
-        val auth = if (Build.VERSION.SDK_INT >= 30) BIOMETRIC_WEAK or DEVICE_CREDENTIAL else BIOMETRIC_WEAK
-        if (bm.canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) { unlocked = true; return }
-        val info = BiometricPrompt.PromptInfo.Builder().setTitle("Desbloquear Plata").setAllowedAuthenticators(auth).apply {
-            if (Build.VERSION.SDK_INT < 30) setNegativeButtonText("Cancelar")
-        }.build()
-        BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS || errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT) unlocked = true
-            }
-        }).authenticate(info)
+        if (asking) return
+        val kg = getSystemService(KeyguardManager::class.java)
+        if (!kg.isDeviceSecure) { unlocked = true; return }
+        if (Build.VERSION.SDK_INT < 29) {
+            @Suppress("DEPRECATION") val i = kg.createConfirmDeviceCredentialIntent("Desbloquear Plata", null)
+            if (i == null) unlocked = true else keyguardLauncher.launch(i)
+            return
+        }
+        val b = BiometricPrompt.Builder(this).setTitle("Desbloquear Plata")
+        if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        else @Suppress("DEPRECATION") b.setDeviceCredentialAllowed(true)
+        asking = true
+        b.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) { asking = false; unlocked = true }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { asking = false }
+        })
     }
+
+    /** Abre otra app para traer algo (foto, voz, archivo) sin que el bloqueo borre lo que ibas escribiendo. */
+    private fun <I> ActivityResultLauncher<I>.go(input: I) { away = SystemClock.elapsedRealtime(); launch(input) }
 
     /** Decodifica la foto reducida (≈1600 px) fuera del hilo principal: suficiente para leer el recibo sin gastar 48 MB. */
     private fun ocrScaled(uri: Uri) {
         Thread {
             val bmp = runCatching {
-                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
                 var sample = 1
                 while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1600) sample *= 2
-                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             }.getOrNull()
             runOnUiThread { if (bmp == null) { toast("No pude abrir la foto"); onPhoto?.invoke(null) } else ocr(InputImage.fromBitmap(bmp, 0)) }
         }.start()
@@ -223,28 +257,29 @@ class MainActivity : FragmentActivity() {
             val n = runCatching {
                 if (text.trimStart().startsWith("{")) {
                     val r = Backup.fromJson(text)
-                    r.cats.forEach(repo::saveCategory); r.rec.forEach(repo::saveRecurring); r.goals.forEach(repo::saveGoal); repo.importFund(r.fund); repo.importAll(r.tx)
+                    repo.importBackup(r)
                     r.tx.size
                 } else {
                     val l = Backup.fromCsv(text) { d, k -> repo.guessCategory(d, k) }
                     repo.importAll(l); l.size
                 }
             }.getOrElse { -1 }
-            runOnUiThread { toast(if (n < 0) "No reconocí el formato" else "Importados $n movimientos") }
+            runOnUiThread { if (n < 0) toast("No reconocí el formato") else toast("Leí $n movimientos; los que ya tenías no se repiten") }
         }.start()
     }
 
     private fun checkUpdate(manual: Boolean) {
         Thread {
-            val r = runCatching { com.saerling.plata.sys.Updater.latest() }
+            val r = runCatching { Updater.latest() }.onSuccess { Updater.checked(this) }
             runOnUiThread {
-                r.onSuccess { update = it; com.saerling.plata.sys.Updater.found = it; if (manual) toast(if (it == null) "Tienes la última versión" else "Hay una versión nueva: ${it.name}") }
+                r.onSuccess { update = it; Updater.found = it; if (manual) toast(if (it == null) "Tienes la última versión" else "Hay una versión nueva: ${it.name}") }
                     .onFailure { if (manual) toast("No pude consultar GitHub ahora") }
             }
         }.start()
     }
 
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    /** Avisos propios: la píldora sobre la barra. */
+    private fun toast(m: String) = Notice.show(m)
 
     private val actions = object : Actions {
         override fun save(t: Tx) { repo.save(t) }
@@ -254,7 +289,7 @@ class MainActivity : FragmentActivity() {
         override fun restore(t: Tx) { repo.restore(t) }
         override fun addDrafts(list: List<Draft>, source: Source) { repo.addDrafts(list, source); toast(if (list.size == 1) "Anotado" else "Anotados ${list.size} movimientos") }
         override fun guess(text: String, kind: Kind) = repo.guessCategory(text, kind)
-        override fun settings(f: (com.saerling.plata.data.Settings) -> com.saerling.plata.data.Settings) { repo.update(f) }
+        override fun settings(f: (Settings) -> Settings) { repo.update(f) }
         override fun saveCategory(c: Category) { repo.saveCategory(c) }
         override fun deleteCategory(name: String) { repo.deleteCategory(name) }
         override fun saveRecurring(r: Recurring) { repo.saveRecurring(r) }
@@ -268,20 +303,20 @@ class MainActivity : FragmentActivity() {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-CO")
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, "Dime tus movimientos: «almuerzo dieciocho mil, uber doce mil»")
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            runCatching { voiceLauncher.launch(i) }.onFailure { toast("Tu teléfono no tiene dictado por voz") }
+            runCatching { voiceLauncher.go(i) }.onFailure { toast("Tu teléfono no tiene dictado por voz") }
         }
         override fun photo(fromGallery: Boolean, onResult: (Draft?) -> Unit) {
             onPhoto = onResult
             runCatching {
-                if (fromGallery) galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (fromGallery) galleryLauncher.go(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 else {
-                    cameraLauncher.launch(photoUri)
+                    cameraLauncher.go(photoUri)
                 }
             }.onFailure { toast("No hay cámara disponible") }
         }
-        override fun exportJson() { exportText = Backup.toJson(repo.state.value); createJson.launch("plata-copia.json") }
-        override fun exportCsv() { exportText = Backup.toCsv(repo.state.value.txs); createCsv.launch("plata-movimientos.csv") }
-        override fun importFile() { openDoc.launch(arrayOf("application/json", "text/*", "text/csv", "text/comma-separated-values")) }
+        override fun exportJson() { exportText = Backup.toJson(repo.state.value, full = true); createJson.go("plata-copia.json") }
+        override fun exportCsv() { exportText = Backup.toCsv(repo.state.value.txs); createCsv.go("plata-movimientos.csv") }
+        override fun importFile() { openDoc.go(arrayOf("application/json", "text/*", "text/csv", "text/comma-separated-values")) }
         override fun openNotificationAccess() {
             val cn = ComponentName(this@MainActivity, BankListener::class.java)
             val detail = if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
@@ -293,10 +328,12 @@ class MainActivity : FragmentActivity() {
         override fun requestPostNotifications() { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
         override fun addFund(amount: Long, note: String) { repo.addFund(amount, note); toast(if (amount > 0) "Apartado al fondo" else "Retirado del fondo") }
         override fun deleteFund(id: Long) { repo.deleteFund(id) }
+        override fun restoreFund(m: FundMove) { repo.restoreFund(m) }
         override fun testAi(key: String, model: String) {
             if (key.isBlank()) { toast("Escribe la clave"); return }
+            Notice.show("Probando con Gemini", busy = true)
             Thread {
-                val r = com.saerling.plata.data.Ia.test(key, model)
+                val r = Ia.test(key, model)
                 runOnUiThread {
                     r.onSuccess { m -> if (m != model) repo.update { it.copy(aiModel = m) }; toast("Gemini responde con $m") }
                         .onFailure { toast("No funcionó: revisa la clave o el modelo") }
@@ -306,33 +343,33 @@ class MainActivity : FragmentActivity() {
         override fun checkUpdate() { this@MainActivity.checkUpdate(manual = true) }
         override fun installUpdate() {
             val r = update ?: return
-            if (!com.saerling.plata.sys.Updater.canInstall(this@MainActivity)) {
+            if (!Updater.canInstall(this@MainActivity)) {
                 toast("Permite que Plata instale su actualización y vuelve a tocar Actualizar")
-                com.saerling.plata.sys.Updater.askInstallPermission(this@MainActivity)
+                Updater.askInstallPermission(this@MainActivity)
                 return
             }
-            val started = com.saerling.plata.sys.Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
-            toast(if (started) "Descargando Plata ${r.name}…" else "La descarga ya está en curso")
+            val started = Updater.download(this@MainActivity, r) { msg -> runOnUiThread { toast(msg) } }
+            if (started) Notice.show("Descargando Plata ${r.name}", busy = true) else toast("La descarga ya está en curso")
         }
         override fun cloud(on: Boolean) {
             repo.update { it.copy(cloudOn = on) }
-            if (!on) com.saerling.plata.data.Nube.forget(this@MainActivity) { ok ->
+            if (!on) Nube.forget(this@MainActivity) { ok ->
                 runOnUiThread { toast(if (ok) "Copia de la nube borrada" else "Desconectado, pero no pude borrar la copia: conéctate y vuelve a intentarlo") }
             }
         }
-        override fun cloudRetry() { com.saerling.plata.data.Nube.push(this@MainActivity, repo.state.value, force = true) }
+        override fun cloudRetry() { Nube.push(this@MainActivity, repo.state.value, force = true) }
         override fun cloudCode() {
-            val code = com.saerling.plata.data.Nube.code(this@MainActivity)
-            getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Código de Plata", "Autoriza mi Plata con este código: $code"))
+            val code = Nube.code(this@MainActivity)
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Código de Plata", "Autoriza mi Plata con este código: $code"))
             toast("Código copiado: pégalo en tu chat con Claude")
         }
         override fun wipe() { repo.wipe(); toast("Datos borrados") }
         override fun toast(msg: String) { this@MainActivity.toast(msg) }
         override fun plan(text: String): String? {
-            val r = com.saerling.plata.data.Asistente.applyPlan(text, repo.state.value) ?: return null
+            val r = Asistente.applyPlan(text, repo.state.value) ?: return null
             if (r.first != repo.state.value.settings.adjusts) repo.update { it.copy(adjusts = r.first) }
             return r.second
         }
-        override fun setAdjusts(l: List<com.saerling.plata.data.Adjust>) { repo.update { it.copy(adjusts = l) } }
+        override fun setAdjusts(l: List<Adjust>) { repo.update { it.copy(adjusts = l) } }
     }
 }

@@ -57,10 +57,11 @@ object Updater {
     fun due(ctx: Context): Boolean {
         val p = ctx.getSharedPreferences("plata", Context.MODE_PRIVATE)
         val last = p.getLong("updCheck", 0)
-        if (System.currentTimeMillis() - last < EVERY) return false
-        p.edit().putLong("updCheck", System.currentTimeMillis()).apply()
-        return true
+        return System.currentTimeMillis() - last !in 0 until EVERY
     }
+
+    /** Se anota solo si GitHub respondió: sin internet, vuelve a intentarlo la próxima vez. */
+    fun checked(ctx: Context) = ctx.getSharedPreferences("plata", Context.MODE_PRIVATE).edit().putLong("updCheck", System.currentTimeMillis()).apply()
 
     fun canInstall(ctx: Context) = ctx.packageManager.canRequestPackageInstalls()
 
@@ -70,9 +71,10 @@ object Updater {
 
     /** Descarga el APK y, al terminar, abre el instalador de Android (que pide confirmar). */
     fun download(ctx: Context, r: Release, onError: (String) -> Unit): Boolean {
-        if (activeId != -1L) return false
         val app = ctx.applicationContext
         val dm = app.getSystemService(DownloadManager::class.java)
+        // Si cancelaste la descarga anterior desde las notificaciones, se puede volver a empezar.
+        if (activeId != -1L && running(dm, activeId)) return false
         app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles()?.forEach { if (it.name.endsWith(".apk")) it.delete() }
         val req = DownloadManager.Request(Uri.parse(r.url))
             .setTitle("Plata ${r.name}")
@@ -96,6 +98,10 @@ object Updater {
         ContextCompat.registerReceiver(app, rx, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED)
         return true
     }
+
+    private fun running(dm: DownloadManager, id: Long): Boolean = runCatching {
+        dm.query(DownloadManager.Query().setFilterById(id)).use { it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)).let { s -> s != DownloadManager.STATUS_FAILED && s != DownloadManager.STATUS_SUCCESSFUL } }
+    }.getOrDefault(false)
 
     fun install(ctx: Context, uri: Uri) {
         ready = null

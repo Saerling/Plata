@@ -83,8 +83,7 @@ object Stats {
     }
 
     /** Plan de supervivencia del ciclo con lo que queda; [spend] simula un gasto extra antes de calcular. */
-    fun survival(s: Snapshot, spend: Long = 0, now: Long = System.currentTimeMillis()): Survival {
-        val sum = summary(s, now)
+    fun survival(s: Snapshot, spend: Long = 0, now: Long = System.currentTimeMillis(), sum: Summary = summary(s, now)): Survival {
         val st = s.settings
         val today0 = Dates.startOfDay(now)
         // Lo de hoy se suma de vuelta para repartir desde el inicio del día y luego se descuenta entero del cupo de hoy.
@@ -96,8 +95,7 @@ object Stats {
     }
 
     /** Ritmo del mes, saldo hasta el pago y lo que viene, para el Inicio. */
-    fun ahead(s: Snapshot, v: Survival, now: Long = System.currentTimeMillis()): AheadView {
-        val sum = summary(s, now)
+    fun ahead(s: Snapshot, v: Survival, now: Long = System.currentTimeMillis(), sum: Summary = summary(s, now)): AheadView {
         val t0 = Dates.startOfDay(now)
         val end = if (v.end > 0) v.end else sum.end
         val until = maxOf(end + Dates.DAY, t0 + 12 * Dates.DAY)

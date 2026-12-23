@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#FFF4F3EF</color>
+    <color name="bg">#FFF4F2EC</color>
     <color name="card">#FFFFFFFF</color>
-    <color name="ink">#FF141518</color>
-    <color name="muted">#FF6C7077</color>
-    <color name="accent">#FF2B9A67</color>
-    <color name="logo_bg">#FF141518</color>
+    <color name="ink">#FF17150F</color>
+    <color name="muted">#FF66625A</color>
+    <color name="track">#FFE9E5DA</color>
+    <color name="brand">#FF1F4FD8</color>
+    <!-- El fondo de la luz de la portada: es lo primero que se ve al abrir, sin destello claro. -->
+    <color name="luz">#FF070D33</color>
 </resources>

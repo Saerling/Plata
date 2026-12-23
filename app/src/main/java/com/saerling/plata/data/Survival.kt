@@ -357,8 +357,9 @@ object Market {
     }
 
     /** Una línea clara de cada cosa que tienes en cuenta. */
-    fun describe(a: Adjust, now: Long = System.currentTimeMillis()): String {
+    fun describe(a: Adjust, now: Long = System.currentTimeMillis(), hide: Boolean = false): String {
         val t0 = Dates.startOfDay(now)
+        fun money(v: Long) = if (hide) "$ ••••" else Money.fmt(v)
         fun span(): String {
             val last = if (a.until == Long.MAX_VALUE) 0 else a.until - Dates.DAY
             val fromTxt = if (a.from > t0) Dates.short(a.from) else ""
@@ -376,13 +377,13 @@ object Market {
             return if (n.size == 3) "Todas las comidas" else n.joinToString(" y ").replaceFirstChar { it.uppercase() }
         }
         return when (a.kind) {
-            AdjKind.PAYDAY -> "Próximo pago: ${Dates.short(a.from)}" + if (a.amount > 0) " (${Money.fmt(a.amount)})" else ""
+            AdjKind.PAYDAY -> "Próximo pago: ${Dates.short(a.from)}" + if (a.amount > 0) " (${money(a.amount)})" else ""
             AdjKind.NO_TRANSPORT -> "Sin pasajes ${span()}"
             AdjKind.MEAL_HOME -> "${meals()} en casa ${span()}"
             AdjKind.MEAL_FREE -> "No pagas ${if (a.meal and 7 == 7) "ninguna comida" else meals().lowercase()} ${span()}"
             AdjKind.MEAL_OUT -> "${meals()} afuera ${span()}"
-            AdjKind.SKIP -> (if (a.amount > 0) "Ya pagaste ${Money.fmt(a.amount)} de " else "No cuenta: ") + a.label
-            AdjKind.RESERVE -> "${Money.fmt(a.amount)} para ${a.label}" + if (a.from > 0) " el ${Dates.short(a.from)}" else ""
+            AdjKind.SKIP -> (if (a.amount > 0) "Ya pagaste ${money(a.amount)} de " else "No cuenta: ") + a.label
+            AdjKind.RESERVE -> "${money(a.amount)} para ${a.label}" + if (a.from > 0) " el ${Dates.short(a.from)}" else ""
         }
     }
 }

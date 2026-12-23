@@ -22,11 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Kind
 import com.saerling.plata.data.Money
@@ -44,10 +45,9 @@ import com.saerling.plata.data.Snapshot
 import com.saerling.plata.data.Stats
 
 @Composable
-fun StatsScreen(s: Snapshot) {
+fun StatsScreen(s: Snapshot, now: Long) {
     val p = P
-    var range by remember { mutableIntStateOf(0) }
-    val now = System.currentTimeMillis()
+    var range by rememberSaveable { mutableIntStateOf(0) }
     val cur = Dates.cycleStart(now, s.settings.cycleDay)
     val (start, end) = when (range) {
         0 -> cur to Dates.addMonths(cur, 1)
@@ -74,10 +74,9 @@ fun StatsScreen(s: Snapshot) {
     val prevSame = prevDaily?.let { pd -> pd.take(todayIdx + 1).sum() }
     val budgets = remember(s.cats) { s.cats.associate { it.name to it.budget } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
-        item { Box(Modifier.statusBarsPadding()) { ScreenHeader("Estadísticas", "${Dates.short(start)} – ${Dates.short(end - 1)}") } }
+    Screen("Estadísticas", "${Dates.short(start)} – ${Dates.short(end - 1)}") {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Este ciclo", "Ciclo anterior", "3 meses", "12 meses").forEachIndexed { i, l -> Chip(l, i == range, { range = i }) }
             }
         }
@@ -85,15 +84,15 @@ fun StatsScreen(s: Snapshot) {
         item {
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp)) {
                 Text("GASTASTE", style = T.mono, color = p.label)
-                CountingMoney(total, T.giant.copy(fontSize = androidx.compose.ui.unit.TextUnit(if (total < 10_000_000) 46f else 38f, androidx.compose.ui.unit.TextUnitType.Sp)), p.ink)
+                CountingMoney(total, T.giant.copy(fontSize = if (total < 10_000_000) 46.sp else 38.sp), p.ink)
                 if (prevSame != null && prevSame > 0) {
                     val diff = prevSame - total
                     val ref = if (range == 0) "que el ciclo anterior a esta altura." else "que el ciclo antes de ese."
                     Text(
                         if (diff >= 0) "${money(diff, hide)} menos $ref"
                         else "${money(-diff, hide)} más $ref",
-                        style = T.small.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                        color = if (diff >= 0) p.accent else p.expense,
+                        style = T.small,
+                        color = if (diff >= 0) p.good else p.expense,
                     )
                 }
                 Spacer(Modifier.height(14.dp))
@@ -107,7 +106,7 @@ fun StatsScreen(s: Snapshot) {
         }
         if (daily != null && daily.any { it > 0 }) item {
             Spacer(Modifier.height(16.dp))
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("GASTO ACUMULADO", style = T.mono, color = p.label, modifier = Modifier.weight(1f))
@@ -117,7 +116,7 @@ fun StatsScreen(s: Snapshot) {
                     Cumulative(daily, prevDaily, todayIdx, Modifier.fillMaxWidth().height(110.dp))
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        val axis = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp))
+                        val axis = T.axis
                         Text(Dates.short(start).uppercase(), style = axis, color = p.muted, modifier = Modifier.weight(1f))
                         Text(Dates.short(end - 1).uppercase(), style = axis, color = p.muted)
                     }
@@ -126,7 +125,7 @@ fun StatsScreen(s: Snapshot) {
         }
         if (byCat.isNotEmpty()) item {
             SectionTitle("Por categoría")
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
                 Column {
                     // Composición de todo el gasto en una sola barra.
                     Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -142,7 +141,7 @@ fun StatsScreen(s: Snapshot) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(8.dp).clip(CircleShape).background(Color(c.color)))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(c.name, style = T.bodyM, color = p.ink, modifier = Modifier.weight(1f), maxLines = 1)
                                     Text(if (total > 0) "${v * 100 / total} %" else "", style = T.mono, color = p.muted)
                                     Spacer(Modifier.width(10.dp))
                                     Text(money(v, hide), style = T.num, color = p.ink)
@@ -161,17 +160,17 @@ fun StatsScreen(s: Snapshot) {
         }
         if (daily != null && daily.any { it > 0 }) item {
             SectionTitle("Día a día")
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) { DayGrid(daily, start, if (range == 0) todayIdx else -1) }
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) { DayGrid(daily, start, if (range == 0) todayIdx else -1) }
         }
         item {
             SectionTitle("Últimos 6 ciclos")
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
                 Column {
                     Pairs(months.map { it.second.toFloat() to it.third.toFloat() }, Modifier.fillMaxWidth().height(120.dp))
                     Spacer(Modifier.height(8.dp))
                     Row { months.forEach { Text(Dates.monthName(it.first).take(3).uppercase(), style = T.mono, color = p.muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) { Legend(p.accent, "Ingresos"); Spacer(Modifier.width(14.dp)); Legend(p.expense, "Gastos") }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Legend(p.good, "Ingresos"); Spacer(Modifier.width(14.dp)); Legend(p.expense, "Gastos") }
                 }
             }
         }
@@ -192,7 +191,7 @@ fun StatsScreen(s: Snapshot) {
         }
         if (merchants.isNotEmpty()) item {
             SectionTitle("Dónde más gastas")
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val top = merchants.first().second.coerceAtLeast(1)
                     merchants.forEachIndexed { i, (m, v) ->
@@ -211,7 +210,7 @@ fun StatsScreen(s: Snapshot) {
         }
         if (accounts.size > 1) item {
             SectionTitle("Por banco o billetera")
-            Panel(Modifier.fillMaxWidth(), pad = 14.dp) {
+            Panel(Modifier.fillMaxWidth(), pad = 16.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     accounts.forEach { (acc, v) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +230,7 @@ private fun MiniStat(label: String, value: String, modifier: Modifier, color: Co
     Column(modifier) {
         Text(label, style = T.mono, color = P.muted)
         Spacer(Modifier.height(2.dp))
-        Text(value, style = T.num, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(value, style = T.num, color = color, maxLines = 1)
     }
 }
 
@@ -247,8 +246,9 @@ private fun Legend(color: Color, label: String, dashed: Boolean = false) {
 @Composable
 fun CapBar(frac: Float, color: Color, capped: Boolean, height: androidx.compose.ui.unit.Dp = 6.dp) {
     val p = P
-    val a by animateFloatAsState(frac.coerceIn(0f, 1.5f), tween(700, easing = Smooth), label = "cap")
+    val grow = grown(frac.coerceIn(0f, 1.5f))
     Canvas(Modifier.fillMaxWidth().height(height + 4.dp)) {
+        val a = grow.value.coerceAtLeast(0f)
         val h = height.toPx(); val y = (size.height - h) / 2
         // Con tope, el 100 % queda al 80 % del ancho para que se vea cuando te pasas.
         val full = if (capped) size.width * 0.8f else size.width
@@ -299,7 +299,7 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
     val cells = List(lead) { -1 } + daily.indices.toList()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("L", "M", "X", "J", "V", "S", "D").forEach { Text(it, style = T.mono, color = p.muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            listOf("L", "M", "X", "J", "V", "S", "D").forEach { Text(it, style = T.axis, color = p.muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
         cells.chunked(7).forEach { week ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -310,13 +310,13 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
                         val future = todayIdx >= 0 && i > todayIdx
                         val t = if (future || v == 0L) 0f else 0.18f + 0.82f * (v.toFloat() / max)
                         Box(
-                            Modifier.weight(1f).height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            Modifier.weight(1f).height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                                 .background(if (t == 0f) p.surface2.copy(alpha = if (future) 0.4f else 1f) else p.ink.copy(alpha = t))
-                                .then(if (i == todayIdx) Modifier.border(1.5.dp, p.label, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) else Modifier),
+                                .then(if (i == todayIdx) Modifier.border(1.5.dp, p.label, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(java.util.Calendar.getInstance().apply { timeInMillis = start + i * Dates.DAY + Dates.DAY / 2 }.get(java.util.Calendar.DAY_OF_MONTH).toString(),
-                                style = T.mono.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                                style = T.axis,
                                 color = if (t > 0.55f) p.bg else p.muted)
                         }
                     }
@@ -332,42 +332,6 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
 }
 
 @Composable
-fun Donut(parts: List<Pair<Color, Float>>, modifier: Modifier) {
-    val p = P
-    val prog by animateFloatAsState(1f, tween(900), label = "donut")
-    val total = parts.sumOf { it.second.toDouble() }.toFloat()
-    Canvas(modifier) {
-        val sw = size.minDimension * 0.14f
-        val r = Size(size.width - sw, size.height - sw)
-        val o = Offset(sw / 2, sw / 2)
-        if (total <= 0f) { drawArc(p.surface2, 0f, 360f, false, o, r, style = Stroke(sw)); return@Canvas }
-        var start = -90f
-        val gap = if (parts.size > 1) 2.5f else 0f
-        parts.forEach { (c, v) ->
-            val sweep = 360f * v / total * prog
-            drawArc(c, start + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, o, r, style = Stroke(sw))
-            start += sweep
-        }
-    }
-}
-
-@Composable
-fun Bars(values: List<Float>, color: Color, modifier: Modifier, highlight: Int = -1) {
-    val p = P
-    val max = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
-    Canvas(modifier) {
-        val n = values.size
-        val slot = size.width / n
-        val w = (slot * 0.62f).coerceAtLeast(2f)
-        values.forEachIndexed { i, v ->
-            val h = (v / max) * size.height
-            val c = when { i == highlight -> p.accent; i > highlight && highlight >= 0 -> p.surface2; else -> color.copy(alpha = 0.85f) }
-            drawRoundRect(if (v == 0f) p.surface2 else c, Offset(i * slot + (slot - w) / 2, size.height - h.coerceAtLeast(3f)), Size(w, h.coerceAtLeast(3f)), CornerRadius(w / 2))
-        }
-    }
-}
-
-@Composable
 fun Pairs(values: List<Pair<Float, Float>>, modifier: Modifier) {
     val p = P
     val max = values.maxOfOrNull { maxOf(it.first, it.second) }?.coerceAtLeast(1f) ?: 1f
@@ -377,7 +341,7 @@ fun Pairs(values: List<Pair<Float, Float>>, modifier: Modifier) {
         values.forEachIndexed { i, (inc, exp) ->
             val x = i * slot + slot / 2
             val hi = inc / max * size.height; val he = exp / max * size.height
-            drawRoundRect(p.accent, Offset(x - w - 2, size.height - hi.coerceAtLeast(3f)), Size(w, hi.coerceAtLeast(3f)), CornerRadius(w / 2))
+            drawRoundRect(p.good, Offset(x - w - 2, size.height - hi.coerceAtLeast(3f)), Size(w, hi.coerceAtLeast(3f)), CornerRadius(w / 2))
             drawRoundRect(p.expense, Offset(x + 2, size.height - he.coerceAtLeast(3f)), Size(w, he.coerceAtLeast(3f)), CornerRadius(w / 2))
         }
     }

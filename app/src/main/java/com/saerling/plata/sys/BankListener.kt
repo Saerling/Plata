@@ -25,7 +25,12 @@ class BankListener : NotificationListenerService() {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, Long>?) = size > 60
     }
 
+    companion object { @Volatile var connected = false; private set }
+
+    override fun onListenerDisconnected() { connected = false }
+
     override fun onListenerConnected() {
+        connected = true
         worker.execute { runCatching { PlataApp.instance.repo.refreshRecurring() } }
     }
 
@@ -50,7 +55,7 @@ class BankListener : NotificationListenerService() {
             if (!known && !repo.settings().anyApp && !looksBank(label)) return@execute
             val d = BankParser.parse(pkg, label, title?.toString(), body.toString()) ?: return@execute
             val t = repo.onDetected(d) ?: return@execute
-            if (repo.settings().notifyDetections) Notifier.detected(this, t, repo.settings().hideAmounts)
+            if (repo.settings().notifyDetections) Notifier.detected(this, t, repo.settings().hideAmounts, repo.capNotice(t))
         }
     }
 
@@ -72,5 +77,5 @@ class BankListener : NotificationListenerService() {
         return l == "nu" || listOf("banco", "bank", "nequi", "davi", "bancolombia", "pay", "wallet", "billetera", "lulo", "movii", "dale", "financ").any { l.contains(it) }
     }
 
-    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { connected = false; worker.shutdown(); super.onDestroy() }
 }
