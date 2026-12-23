@@ -305,7 +305,7 @@ private fun RecurringCard(s: Snapshot, r: Recurring, a: Actions, now: Long, clos
     Spacer(Modifier.height(10.dp))
     Field(name, { name = it }, "Nombre (Netflix, arriendo…)")
     Spacer(Modifier.height(8.dp))
-    Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", number = true)
+    Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", pesos = true)
     Spacer(Modifier.height(16.dp))
     Text("PRÓXIMO PAGO", style = T.mono, color = P.label)
     Spacer(Modifier.height(8.dp))
@@ -350,7 +350,7 @@ private fun GoalCard(g: Goal, a: Actions, now: Long, close: () -> Unit) {
     Spacer(Modifier.height(10.dp))
     Field(name, { name = it }, "Nombre de la meta")
     Spacer(Modifier.height(8.dp))
-    Field(target, { v -> target = v.filter { it.isDigit() }.take(12) }, "Monto objetivo", number = true)
+    Field(target, { v -> target = v.filter { it.isDigit() }.take(12) }, "Monto objetivo", pesos = true)
     Spacer(Modifier.height(8.dp))
     Field(months, { v -> months = v.filter { it.isDigit() }.take(3) }, "¿En cuántos meses? (opcional)", number = true)
     CardActions("Guardar", {
@@ -377,7 +377,7 @@ private fun PricesCard(s: Snapshot, a: Actions, close: () -> Unit) {
                 Text(i.name, style = T.bodyM, maxLines = 1)
                 Text(i.pack + if (i.verified) " · D1" else " · estimado", style = T.small, color = p.muted)
             }
-            Box(Modifier.width(116.dp)) { Field(edits[i.id] ?: i.price.toString(), { v -> edits[i.id] = v.filter { it.isDigit() }.take(8) }, "$", number = true) }
+            Box(Modifier.width(116.dp)) { Field(edits[i.id] ?: i.price.toString(), { v -> edits[i.id] = v.filter { it.isDigit() }.take(8) }, "$0", pesos = true) }
         }
     }
     CardActions("Guardar", {

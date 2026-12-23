@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -129,7 +130,7 @@ fun PeekCard(s: Snapshot, a: Actions, t: Tx, close: () -> Unit) {
     }
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PillButton("Repetir hoy", Modifier.weight(1f), primary = false, icon = Ico.Repeat) { repeatToday(a, t); close() }
+        PillButton("Repetir", Modifier.weight(1f), primary = false, icon = Ico.Repeat) { repeatToday(a, t); close() }
         IconBtn(Ico.Trash, "Borrar", tint = p.expense, bg = p.surface2) { deleteWithUndo(a, t); close() }
         PillButton("Editar", Modifier.weight(1f), icon = Ico.Pencil) { Next.edit = t; close() }
     }
@@ -151,10 +152,7 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, close: () -> Unit
 
     Segmented(listOf("Gasto", "Ingreso"), kind.ordinal) { kind = Kind.entries[it]; if (s.catMap[cat]?.kind != kind) cat = "" }
     Spacer(Modifier.height(14.dp))
-    Text(if (value == 0L) "$0" else Money.fmt(value), style = T.hero, textAlign = TextAlign.Center, maxLines = 1,
-        color = if (value == 0L) p.faint else if (kind == Kind.INCOME) p.good else p.ink, modifier = Modifier.fillMaxWidth())
-    Spacer(Modifier.height(8.dp))
-    Field(amount, { v -> amount = v.filter { it.isDigit() }.trimStart('0').take(12) }, "Monto", number = true)
+    Field(amount, { v -> amount = v.filter { it.isDigit() }.trimStart('0').take(12) }, "$0", style = T.hero, pesos = true, center = true, bg = Color.Transparent)
     Spacer(Modifier.height(8.dp))
     Field(merchant, { merchant = it }, if (kind == Kind.INCOME) "¿De dónde vino?" else "¿Dónde o en qué?")
     Spacer(Modifier.height(16.dp))
@@ -236,7 +234,7 @@ fun FundScreen(s: Snapshot, a: Actions, now: Long, close: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 Segmented(listOf("Apartar", "Usar"), mode) { mode = it }
                 Spacer(Modifier.height(10.dp))
-                Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", number = true, style = T.big)
+                Field(amount, { v -> amount = v.filter { it.isDigit() }.take(12) }, "Monto", pesos = true, style = T.big)
                 Spacer(Modifier.height(8.dp))
                 Field(note, { note = it }, if (mode == 0) "Nota (opcional)" else "¿Para qué emergencia?")
                 Spacer(Modifier.height(10.dp))
@@ -284,7 +282,7 @@ fun SimulateCard(s: Snapshot, now: Long, close: () -> Unit) {
     val after = remember(s, v, now) { if (v == 0L) before else Stats.survival(s, v, now) }
     val hide = LocalHide.current
     CardHead("¿Y si gasto…?", close, "Escribe el monto y te digo cómo queda el resto del mes, poniendo primero lo necesario.")
-    Field(amount, { n -> amount = n.filter { it.isDigit() }.take(12) }, "$0", number = true, style = T.big)
+    Field(amount, { n -> amount = n.filter { it.isDigit() }.take(12) }, "$0", pesos = true, style = T.big)
     Spacer(Modifier.height(12.dp))
     if (!before.known) { Text("Aún no sé cuánta plata tienes este ciclo. Registra tu ingreso o fija tu presupuesto en Plan.", color = p.muted); return }
     Panel(Modifier.fillMaxWidth()) {

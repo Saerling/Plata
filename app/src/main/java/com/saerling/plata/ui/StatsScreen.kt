@@ -60,7 +60,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
     val merchants = remember(exp) { Stats.topMerchants(exp) }
     val accounts = remember(exp) { exp.groupBy { it.account.ifBlank { "Manual / efectivo" } }.map { it.key to it.value.sumOf { t -> t.amount } }.sortedByDescending { it.second } }
     val ants = exp.filter { it.category == "Gasto hormiga" || it.amount <= s.settings.antLimit }
-    val days = ((minOf(end, now) - start) / Dates.DAY).coerceAtLeast(1)
+    val days = if (now < end) (now - start) / Dates.DAY + 1 else Math.round((end - start) / Dates.DAY.toDouble()).coerceAtLeast(1)
 
     val hide = LocalHide.current
     // Comparación con el periodo anterior del mismo largo, día por día (solo para un ciclo).
@@ -72,7 +72,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
     Screen("Estadísticas", "${Dates.short(start)} – ${Dates.short(end - 1)}") {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Este ciclo", "Ciclo anterior", "3 meses", "12 meses").forEachIndexed { i, l -> Chip(l, i == range, { range = i }) }
+                listOf("Este ciclo", "Anterior", "3 meses", "12 meses").forEachIndexed { i, l -> Chip(l, i == range, { range = i }) }
             }
         }
         // Resumen grande, sin tarjeta: lo gastado y cómo va frente al ciclo anterior.

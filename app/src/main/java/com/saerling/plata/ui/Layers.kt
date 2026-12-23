@@ -137,7 +137,7 @@ private fun LayerView(l: Layer) {
                 val bottom = max(ime.roundToPx(), nav.roundToPx()) + gap
                 val room = h - top - bottom
                 val pw = min(w - 2 * gap, 440.dp.roundToPx())
-                val pl = m.measure(Constraints(pw, pw, 0, if (ime > nav) room else min(room, h * 2 / 3 + 24.dp.roundToPx())))
+                val pl = m.measure(Constraints(pw, pw, 0, if (ime > nav) room else min(room, h * 82 / 100)))
                 val f = if (l.from == Offset.Unspecified) Offset(w / 2f, h * 0.7f) else l.from
                 val x = (f.x - pw / 2).toInt().coerceIn(gap, max(gap, w - gap - pw))
                 // Si tocaste abajo, crece hacia arriba; si tocaste arriba, hacia abajo.

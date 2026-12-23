@@ -72,8 +72,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
     val left = swipe(s.settings.swipeLeft, a) { onOverlay(Overlay.Edit(it)) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // La portada llena la pantalla y deja asomar abajo lo que sigue.
-        val coverH = maxHeight - 40.dp
+        val coverH = maxHeight
         val density = LocalDensity.current
         val coverPx = with(density) { coverH.toPx() }
         val headPx = with(density) { (top + 56.dp).toPx() }
@@ -83,6 +82,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         LaunchedEffect(onBlue) { onCover(onBlue) }
         suspend fun toCover() = list.animateScrollToItem(0)
         suspend fun below() = list.animateScrollToItem(1, -headPx.toInt())
+        if (startBelow) LaunchedEffect(Unit) { list.scrollToItem(1, -headPx.toInt()) }
         // Tocar «Inicio» estando en Inicio: baja de la portada, o vuelve a ella.
         LaunchedEffect(again) { if (again > 0) { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40) below() else toCover() } }
         // A medio camino, la portada decide: vuelve entera o deja paso.
@@ -125,7 +125,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
                         else -> null
                     }
                     Row(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp + nav).clip(CircleShape).then(if (waiting != null) Modifier.background(Color(0x2EFFFFFF)) else Modifier)
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + nav).clip(CircleShape).then(if (waiting != null) Modifier.background(Color(0x2EFFFFFF)) else Modifier)
                             .clickable(role = Role.Button, onClickLabel = "Ver lo que sigue") { scope.launch { if (waiting != null && list.layoutInfo.totalItemsCount > 1) { list.animateScrollToItem(2 + (if (pending.isEmpty()) 0 else (if (update != null) 1 else 0) + (if (!access) 1 else 0)), -headPx.toInt()) } else below() } }
                             .height(44.dp).padding(start = if (waiting != null) 16.dp else 12.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,

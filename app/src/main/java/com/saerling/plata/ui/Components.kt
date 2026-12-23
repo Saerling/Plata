@@ -68,6 +68,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -282,15 +287,31 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/** Escribes 18500 y se lee $18.500, en el mismo campo. */
+private object Pesos : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (raw.isEmpty() || raw.any { !it.isDigit() }) return TransformedText(text, OffsetMapping.Identity)
+        val out = StringBuilder("$"); val at = IntArray(raw.length + 1)
+        raw.forEachIndexed { i, c -> if (i > 0 && (raw.length - i) % 3 == 0) out.append('.'); at[i] = out.length; out.append(c) }
+        at[raw.length] = out.length
+        return TransformedText(AnnotatedString(out.toString()), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = at[offset.coerceIn(0, raw.length)]
+            override fun transformedToOriginal(offset: Int) = at.indexOfFirst { it >= offset }.let { if (it < 0) raw.length else it }
+        })
+    }
+}
+
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, style: TextStyle = T.body, minLines: Int = 1, number: Boolean = false, bg: Color? = null,
+fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, style: TextStyle = T.body, minLines: Int = 1, number: Boolean = false, pesos: Boolean = false, center: Boolean = false, bg: Color? = null,
           onSend: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val p = P
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg ?: if (p.dark) p.surface2 else p.surface).heightIn(min = 48.dp).padding(start = 18.dp, end = if (trailing == null) 18.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-            if (value.isEmpty()) Text(hint, style = style, color = p.faint)
-            BasicTextField(value, onChange, textStyle = style.copy(color = p.ink), cursorBrush = SolidColor(p.brand), minLines = minLines, singleLine = number || onSend != null,
-                keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text, imeAction = if (onSend != null) ImeAction.Send else ImeAction.Default),
+            if (value.isEmpty()) Text(hint, style = style, color = p.faint, textAlign = if (center) TextAlign.Center else null, modifier = Modifier.fillMaxWidth())
+            BasicTextField(value, onChange, textStyle = style.copy(color = p.ink, textAlign = if (center) TextAlign.Center else TextAlign.Unspecified), cursorBrush = SolidColor(p.brand), minLines = minLines, singleLine = number || pesos || onSend != null,
+                visualTransformation = if (pesos) Pesos else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = if (number || pesos) KeyboardType.Number else KeyboardType.Text, imeAction = if (onSend != null) ImeAction.Send else ImeAction.Default),
                 keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }), modifier = Modifier.fillMaxWidth())
         }
         trailing?.invoke()

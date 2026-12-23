@@ -41,7 +41,7 @@ val Light = Palette(
     ink = Color(0xFF17150F), muted = Color(0xFF66625A), faint = Color(0xFF7A766C),
     brand = Color(0xFF1F4FD8), brandSoft = Color(0xFFE1E8FB),
     good = Color(0xFF237A4B), expense = Color(0xFFB04538), warn = Color(0xFF8A5D0C),
-    label = Color(0xFFA54E22), food = Color(0xFFB5772A), bus = Color(0xFF3563C9), dock = Color(0xF2FAF8F3),
+    label = Color(0xFFA54E22), food = Color(0xFFB5772A), bus = Color(0xFF3563C9), dock = Color(0xFAFAF8F3),
 )
 
 val Dark = Palette(
@@ -49,7 +49,7 @@ val Dark = Palette(
     ink = Color(0xFFF3F1EC), muted = Color(0xFF9C9A94), faint = Color(0xFF85837D),
     brand = Color(0xFF8AA9FF), brandSoft = Color(0xFF16224A),
     good = Color(0xFF4CC38A), expense = Color(0xFFEE7B6F), warn = Color(0xFFE2A94A),
-    label = Color(0xFFD98B5F), food = Color(0xFFDDA04F), bus = Color(0xFF6E93E6), dock = Color(0xF21C1C20),
+    label = Color(0xFFD98B5F), food = Color(0xFFDDA04F), bus = Color(0xFF6E93E6), dock = Color(0xFA1C1C20),
 )
 
 /** Nord, opcional. */
@@ -58,7 +58,7 @@ val Nord = Palette(
     ink = Color(0xFFECEFF4), muted = Color(0xFFC3CBD9), faint = Color(0xFFAAB4C5),
     brand = Color(0xFF88C0D0), brandSoft = Color(0xFF3F5566),
     good = Color(0xFFA3BE8C), expense = Color(0xFFE39AA1), warn = Color(0xFFEBCB8B),
-    label = Color(0xFFE0A48F), food = Color(0xFFEBCB8B), bus = Color(0xFF81A1C1), dock = Color(0xF2434C5E),
+    label = Color(0xFFE0A48F), food = Color(0xFFEBCB8B), bus = Color(0xFF81A1C1), dock = Color(0xFA434C5E),
 )
 
 val LocalP = staticCompositionLocalOf { Light }
