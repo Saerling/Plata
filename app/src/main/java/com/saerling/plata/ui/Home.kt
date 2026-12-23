@@ -1,9 +1,14 @@
 package com.saerling.plata.ui
 
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,7 +40,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +61,7 @@ import com.saerling.plata.data.Snapshot
 import com.saerling.plata.data.Tx
 import com.saerling.plata.sys.Release
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, onOverlay: (Overlay?) -> Unit, update: Release? = null, onCover: (Boolean) -> Unit = {}, onTab: (Tab) -> Unit) {
@@ -88,16 +94,9 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         // Tocar «Inicio» estando en Inicio: baja de la portada, o vuelve a ella.
         var served by remember { mutableIntStateOf(again) }
         LaunchedEffect(again) { if (again != served) { served = again; if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40) below() else toCover() } }
-        // A medio camino, la portada decide: vuelve entera o deja paso.
-        LaunchedEffect(list, coverPx, headPx) {
-            // El desplazamiento va en su propia corrutina: si no, su propio movimiento lo cancelaría y volvería a empezar sin fin.
-            snapshotFlow { list.isScrollInProgress }.collect { moving ->
-                if (!moving && list.firstVisibleItemIndex == 0) {
-                    val o = list.firstVisibleItemScrollOffset
-                    if (o > 0 && o < coverPx - headPx - 2) scope.launch { if (o < coverPx * 0.3f) toCover() else if (list.canScrollForward) below() }
-                }
-            }
-        }
+        // A medio camino, la portada decide según el impulso y hasta dónde llegaste: vuelve entera o deja paso.
+        val decay = ScrollableDefaults.flingBehavior()
+        val settle = remember(list, decay, coverPx, headPx) { CoverSettle(list, decay, coverPx * 0.3f, coverPx - headPx) }
 
         if (headBlue) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
         LazyColumn(
@@ -111,7 +110,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
                     if (y1 < size.height) drawRect(p.bg, Offset(0f, y1), Size(size.width, size.height - y1))
                 }
             },
-            list, contentPadding = PaddingValues(bottom = 96.dp + nav),
+            list, contentPadding = PaddingValues(bottom = 96.dp + nav), flingBehavior = settle,
         ) {
             item(key = "cover") {
                 Box(Modifier.fillMaxWidth().height(coverH)) {
@@ -187,6 +186,24 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             IconBtn(Ico.Sparkles, "Pregúntale a Plata", tint = c) { onOverlay(Overlay.Ask()) }
             IconBtn(Ico.User, "Ajustes", tint = c) { onOverlay(Overlay.Settings) }
         }
+    }
+}
+
+/** El impulso normal de la lista, menos sobre la portada: ahí nunca se queda a medias. Va dentro del mismo gesto, así que no pelea con el dedo. */
+private class CoverSettle(private val list: LazyListState, private val normal: FlingBehavior, private val half: Float, private val end: Float) : FlingBehavior {
+    private fun at() = if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
+
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        val v = if (at() < end - 1f) initialVelocity else with(normal) { performFling(initialVelocity) }
+        val o = at()
+        if (o < 1f || o >= end - 1f) return v
+        val on = if (abs(v) > 600f) v > 0 else o >= half
+        var last = 0f
+        AnimationState(0f, initialVelocity = v).animateTo(if (on) end - o else -o, spring(stiffness = 260f)) {
+            val d = value - last; last = value
+            if (abs(d - scrollBy(d)) > 0.5f) cancelAnimation()
+        }
+        return 0f
     }
 }
 

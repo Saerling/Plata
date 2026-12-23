@@ -368,7 +368,7 @@ fun Screen(title: String, sub: String? = null, onBack: (() -> Unit)? = null, sta
         }
         val a by animateFloatAsState(if (folded) 1f else 0f, spring(stiffness = 500f), label = "fold")
         // Barra de vidrio mate: aparece con el título pequeño cuando el grande ya pasó.
-        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.background(p.bg.copy(alpha = 0.95f)).drawBehind { drawRect(p.line, Offset(0f, size.height - 1f), Size(size.width, 1f)) }
+        Box(Modifier.fillMaxWidth().height(top + 52.dp).graphicsLayer { alpha = a }.background(p.bg.copy(alpha = 0.985f)).drawBehind { drawRect(p.line, Offset(0f, size.height - 1f), Size(size.width, 1f)) }
             .padding(top = top), contentAlignment = Alignment.Center) { if (folded || a > 0.01f) Text(title, style = T.sheet.copy(fontSize = 20.sp), maxLines = 1) }
         if (onBack != null) Box(Modifier.padding(start = 8.dp, top = top + 2.dp)) { IconBtn(Ico.Back, "Volver", onClick = onBack) }
     }

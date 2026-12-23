@@ -1,8 +1,14 @@
 package com.saerling.plata
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.saerling.plata.data.Settings
 import com.saerling.plata.data.Snapshot
@@ -36,6 +42,19 @@ class CapturasTest {
     private val noche = ThemeMode.DARK
 
     @Test fun portada() = shot("00-portada") { App(it, NoActions) }
+    /** Un impulso corto deja la portada; un arrastre corto y lento vuelve a ella. */
+    @Test fun portadaSeAsienta() {
+        shot("27-tras-deslizar-lento") { App(it, NoActions) }
+        fun espera() = repeat(10) { rule.mainClock.advanceTimeBy(200) }
+        rule.onRoot().performTouchInput { swipe(Offset(500f, 1500f), Offset(500f, 1250f), 900) }; espera()
+        rule.onNodeWithText("¿Y si gasto…?").assertDoesNotExist()
+        rule.onRoot().performTouchInput { swipe(Offset(500f, 1500f), Offset(500f, 1100f), 80) }; espera()
+        rule.onNodeWithText("¿Y si gasto…?").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+        rule.onRoot().captureRoboImage("build/capturas/27-tras-deslizar.png")
+        rule.onRoot().performTouchInput { swipe(Offset(500f, 1100f), Offset(500f, 1500f), 80) }; espera()
+        rule.onNodeWithText("¿Y si gasto…?").assertDoesNotExist()
+    }
     @Test fun inicio() = shot("01-inicio") { App(it, NoActions, startBelow = true) }
     @Test fun inicioOscuro() = shot("02-inicio-oscuro", theme = noche) { App(it, NoActions, startBelow = true) }
     @Config(qualifiers = "w411dp-h3000dp-mdpi") @Test fun inicioEntero() = shot("21-inicio-entero") { App(it, NoActions, startBelow = true) }
