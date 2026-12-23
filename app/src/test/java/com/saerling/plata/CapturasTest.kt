@@ -2,6 +2,7 @@ package com.saerling.plata
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,6 +44,7 @@ class CapturasTest {
 
     @Test fun portada() = shot("00-portada") { App(it, NoActions) }
     /** Un impulso corto deja la portada; un arrastre corto y lento vuelve a ella. */
+    @Config(qualifiers = "w384dp-h832dp-450dpi")
     @Test fun portadaSeAsienta() {
         shot("27-tras-deslizar-lento") { App(it, NoActions) }
         fun espera() = repeat(10) { rule.mainClock.advanceTimeBy(200) }
@@ -50,7 +52,8 @@ class CapturasTest {
         rule.onNodeWithText("¿Y si gasto…?").assertDoesNotExist()
         rule.onRoot().performTouchInput { swipe(Offset(500f, 1500f), Offset(500f, 1100f), 80) }; espera()
         rule.onNodeWithText("¿Y si gasto…?").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
+        // El encabezado ya es el de día: el ícono pequeño ofrece volver a la portada.
+        rule.onNodeWithContentDescription("Volver a la portada").assertHasClickAction()
         rule.onRoot().captureRoboImage("build/capturas/27-tras-deslizar.png")
         rule.onRoot().performTouchInput { swipe(Offset(500f, 1100f), Offset(500f, 1500f), 80) }; espera()
         rule.onNodeWithText("¿Y si gasto…?").assertDoesNotExist()

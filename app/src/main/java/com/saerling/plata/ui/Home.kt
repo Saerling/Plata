@@ -86,7 +86,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         val headPx = with(density) { (top + 56.dp).toPx() }
         fun gone() = if (list.firstVisibleItemIndex > 0) coverPx else list.firstVisibleItemScrollOffset.toFloat()
         val onBlue by remember(coverPx, headPx) { derivedStateOf { gone() < coverPx * 0.3f } }
-        val headBlue by remember(coverPx, headPx) { derivedStateOf { gone() < coverPx - headPx } }
+        val headBlue by remember(coverPx, headPx) { derivedStateOf { gone() < coverPx - headPx - 1f } }
         LaunchedEffect(onBlue) { onCover(onBlue) }
         suspend fun toCover() = list.animateScrollToItem(0)
         suspend fun below() = list.animateScrollToItem(1, -headPx.toInt())
@@ -98,6 +98,11 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         val decay = ScrollableDefaults.flingBehavior()
         val settle = remember(list, decay, coverPx, headPx) { CoverSettle(list, decay, coverPx * 0.3f, coverPx - headPx) }
 
+        // Si quedó a medias sin un gesto (cambiaste de pestaña o giraste el teléfono), se acomoda al volver.
+        LaunchedEffect(coverPx, headPx) {
+            val o = list.firstVisibleItemScrollOffset
+            if (list.firstVisibleItemIndex == 0 && o > 0 && o < coverPx - headPx - 1f) { if (o < coverPx * 0.3f) list.scrollToItem(0) else list.scrollToItem(1, -headPx.toInt()) }
+        }
         if (headBlue) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
         LazyColumn(
             Modifier.fillMaxSize().drawBehind {
@@ -198,8 +203,11 @@ private class CoverSettle(private val list: LazyListState, private val normal: F
         val o = at()
         if (o < 1f || o >= end - 1f) return v
         val on = if (abs(v) > 600f) v > 0 else o >= half
+        val far = if (on) end - o else -o
+        // Con poco camino por delante, un impulso fuerte se pasaría y rebotaría.
+        val v0 = v.coerceIn(-16f * abs(far), 16f * abs(far))
         var last = 0f
-        AnimationState(0f, initialVelocity = v).animateTo(if (on) end - o else -o, spring(stiffness = 260f)) {
+        AnimationState(0f, initialVelocity = v0).animateTo(far, spring(stiffness = 260f)) {
             val d = value - last; last = value
             if (abs(d - scrollBy(d)) > 0.5f) cancelAnimation()
         }
@@ -210,7 +218,7 @@ private class CoverSettle(private val list: LazyListState, private val normal: F
 /** El ícono de Plata en pequeño: el signo sobre su luz. */
 @Composable
 fun Mark(size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Plata" } else Modifier), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Volver a la portada" } else Modifier), contentAlignment = Alignment.Center) {
         Sign(size * 0.66f, Color.White)
     }
 }
