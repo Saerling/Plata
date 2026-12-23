@@ -4,6 +4,7 @@ on:
     inputs:
       versiones: { description: "Versiones publicadas a comparar", required: true, default: "v0.1.22" }
 permissions: { contents: read }
+env: { ANDROID_AVD_HOME: /home/runner/.android/avd }
 jobs:
   medir:
     runs-on: ubuntu-latest
@@ -16,10 +17,11 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Emulador
         run: |
+          mkdir -p $ANDROID_AVD_HOME
           T=$ANDROID_HOME/cmdline-tools/latest/bin
           $T/sdkmanager --install "platform-tools" "emulator" "system-images;android-34;default;x86_64" < /dev/null
           echo no | $T/avdmanager create avd -n plata -k "system-images;android-34;default;x86_64" -d pixel_6
-          printf 'hw.ramSize=4096\nhw.keyboard=yes\n' >> ~/.android/avd/plata.avd/config.ini
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\n' >> $ANDROID_AVD_HOME/plata.avd/config.ini
           nohup $ANDROID_HOME/emulator/emulator -avd plata -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > emulador.log 2>&1 &
           export PATH=$PATH:$ANDROID_HOME/platform-tools
           timeout 300 adb wait-for-device

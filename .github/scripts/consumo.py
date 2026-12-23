@@ -91,7 +91,7 @@ def mide(tag, dir_):
         time.sleep(2)
     # Arranque en frío.
     t = []
-    for _ in range(10):
+    for _ in range(8):
         sh("shell", "am", "force-stop", PKG); time.sleep(2)
         m = re.search(r"TotalTime: (\d+)", sh("shell", "am", "start", "-W", "-n", ACT))
         if m: t.append(int(m.group(1)))
@@ -100,7 +100,7 @@ def mide(tag, dir_):
     time.sleep(8)
     r["memoria_mb_abierta"] = pss()
     foto(f"{dir_}/01-inicio.png")
-    r["cpu_ms_quieta_60s"] = cpu_en(60)
+    r["cpu_ms_quieta_30s"] = cpu_en(30)
     # Fluidez al deslizar el inicio.
     sh("shell", "dumpsys", "gfxinfo", PKG, "reset")
     for i in range(12):
@@ -119,7 +119,7 @@ def mide(tag, dir_):
     sh("shell", "cmd", "notification", "allow_listener", PKG + "/" + PKG + ".sys.BankListener"); time.sleep(3)
     sh("shell", "input", "keyevent", "3"); time.sleep(20)
     r["memoria_mb_fondo"] = pss()
-    r["cpu_ms_fondo_120s"] = cpu_en(120)
+    r["cpu_ms_fondo_60s"] = cpu_en(60)
     r["alarmas"] = len(re.findall(r"^\s+(?:RTC|ELAPSED)\S* #\d+: Alarm\{.*" + re.escape(PKG), sh("shell", "dumpsys", "alarm"), re.M))
     r["trabajos"] = len(re.findall(r"^\s+JOB .*" + re.escape(PKG), sh("shell", "dumpsys", "jobscheduler"), re.M))
     r["servicios"] = sorted(set(re.findall(re.escape(PKG) + r"/(\.\S+?)[} ]", sh("shell", "dumpsys", "activity", "services", PKG))))
