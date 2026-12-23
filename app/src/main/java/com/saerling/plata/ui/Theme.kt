@@ -65,7 +65,7 @@ val Nord = Palette(
     Luz.NORD, bg = Color(0xFF2E3440), surface = Color(0xD93B4252), solid = Color(0xFF3B4252), surface2 = Color(0x26FFFFFF), line = Color(0x24FFFFFF),
     ink = Color(0xFFECEFF4), muted = Color(0xFFD8DEE9), faint = Color(0xFFD2D9E5),
     brand = Color(0xFF9AD0DF), brandSoft = Color(0xFF3F5566), on = Color(0xFF3F6BF0),
-    good = Color(0xFFB4CF9D), expense = Color(0xFFF0B1B7), warn = Color(0xFFEBCB8B),
+    good = Color(0xFFB4CF9D), expense = Color(0xFFF4BFC4), warn = Color(0xFFEBCB8B),
     label = Color(0xFFEBB5A2), food = Color(0xFFEBCB8B), bus = Color(0xFF9DBBDA), dock = Color(0xFA434C5E),
 )
 
@@ -119,12 +119,12 @@ fun PlataTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalP provides p, LocalIndication provides tinta, LocalTextSelectionColors provides sel, content = content)
 }
 
-/** El color de una categoría, aclarado sobre el azul para que se distinga. */
+/** El color de una categoría, aclarado sobre el azul y sobre Nord para que se distinga. */
 @Composable
-fun tono(c: Long) = if (P.luz == Luz.DIA) remember(c) { claro(Color(c)) } else Color(c)
+fun tono(c: Long) = if (P.luz != Luz.NOCHE) remember(c) { claro(Color(c)) } else Color(c)
 
 private fun claro(c: Color): Color {
     var k = 0f
-    while (k < 0.6f) { val x = lerp(c, Color.White, k); if (x.luminance() >= 0.26f) return x; k += 0.06f }
+    while (k < 0.6f) { val x = lerp(c, Color.White, k); if (x.luminance() >= 0.28f) return x; k += 0.06f }
     return lerp(c, Color.White, 0.6f)
 }

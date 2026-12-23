@@ -306,7 +306,7 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
                         val t = if (future || v == 0L) 0f else 0.18f + 0.82f * (v.toFloat() / max)
                         Box(
                             Modifier.weight(1f).height(34.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                                .background(if (t == 0f) p.surface2.copy(alpha = p.surface2.alpha * if (future) 0.4f else 1f) else p.ink.copy(alpha = calor(t)))
+                                .background(if (t == 0f) p.surface2.copy(alpha = p.surface2.alpha * if (future) 0.25f else 0.5f) else p.ink.copy(alpha = calor(t)))
                                 .then(if (i == todayIdx) Modifier.border(1.5.dp, p.label, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
