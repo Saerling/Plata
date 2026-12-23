@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -134,7 +135,7 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
     CompositionLocalProvider(LocalHide provides s.settings.hideAmounts, LocalLayers provides layers) {
         Box(Modifier.fillMaxSize().background(p.bg).trackTouch()) {
             // Mientras carga se ve la misma portada, sin cifras: nada de «$0» por un instante.
-            if (!s.loaded) { SideEffect { onLightBars(false) }; Box(Modifier.fillMaxSize().light(moving = false)) { Cover(null, null, null, false) }; return@Box }
+            if (!s.loaded) { SideEffect { onLightBars(false) }; Box(Modifier.fillMaxSize().light()) { Cover(null, null, 0L, false) }; return@Box }
             if (!s.settings.onboarded) { SideEffect { onLightBars(false) }; Onboarding(a); NoticePill(Modifier.align(Alignment.BottomCenter), 96.dp); return@Box }
             val blue = tab == Tab.HOME && cover && layers.list.none { it.full }
             SideEffect { onLightBars(!blue && !p.dark) }
@@ -170,7 +171,9 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
             if (overlay == null && layers.list.isEmpty() && tab != Tab.HOME) BackHandler { tab = Tab.HOME }
             LayerHost(layers)
             val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            NoticePill(Modifier.align(Alignment.BottomCenter), nav + if (layers.list.isEmpty()) 76.dp else 16.dp)
+            // Con el teclado abierto, el aviso va encima de él.
+            val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            NoticePill(Modifier.align(Alignment.BottomCenter), if (ime > nav) ime + 12.dp else nav + if (layers.list.isEmpty()) 76.dp else 16.dp)
         }
     }
 }
@@ -193,8 +196,8 @@ fun swipe(which: SwipeAct, a: Actions, onEdit: (Tx) -> Unit): (Tx) -> SwipeDo? {
 }
 
 fun repeatToday(a: Actions, t: Tx) {
-    a.save(t.copy(id = 0, ts = System.currentTimeMillis(), source = Source.MANUAL, pending = false, recurringId = 0, raw = "", method = ""))
     a.toast("Anotado otra vez: ${t.title}")
+    a.save(t.copy(id = 0, ts = System.currentTimeMillis(), source = Source.MANUAL, pending = false, recurringId = 0, raw = "", method = ""))
 }
 
 fun deleteWithUndo(a: Actions, t: Tx) {

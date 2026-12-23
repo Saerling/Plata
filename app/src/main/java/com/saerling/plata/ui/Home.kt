@@ -30,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -45,14 +47,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.saerling.plata.data.Dates
 import com.saerling.plata.data.Kind
 import com.saerling.plata.data.Snapshot
 import com.saerling.plata.data.Tx
 import com.saerling.plata.sys.Release
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,13 +86,15 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         suspend fun below() = list.animateScrollToItem(1, -headPx.toInt())
         if (startBelow) LaunchedEffect(Unit) { list.scrollToItem(1, -headPx.toInt()) }
         // Tocar «Inicio» estando en Inicio: baja de la portada, o vuelve a ella.
-        LaunchedEffect(again) { if (again > 0) { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40) below() else toCover() } }
+        var served by remember { mutableIntStateOf(again) }
+        LaunchedEffect(again) { if (again != served) { served = again; if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40) below() else toCover() } }
         // A medio camino, la portada decide: vuelve entera o deja paso.
         LaunchedEffect(list, coverPx) {
-            snapshotFlow { list.isScrollInProgress }.collectLatest { moving ->
+            // El desplazamiento va en su propia corrutina: si no, su propio movimiento lo cancelaría y volvería a empezar sin fin.
+            snapshotFlow { list.isScrollInProgress }.collect { moving ->
                 if (!moving && list.firstVisibleItemIndex == 0) {
                     val o = list.firstVisibleItemScrollOffset
-                    if (o > 0 && o < coverPx - headPx - 2) { if (o < coverPx * 0.3f) toCover() else below() }
+                    if (o > 0 && o < coverPx - headPx - 2) scope.launch { if (o < coverPx * 0.3f) toCover() else if (list.canScrollForward) below() }
                 }
             }
         }
@@ -115,7 +119,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
                         base = if (!h.plan.known) Said("Hola", "Registra tu ingreso y te digo cuánto gastar") else Said(money(h.plan.today, hide), "puedes gastar hoy"),
                         news = last?.let { Said(money(it.signed, hide, true), it.title) },
                         // Solo cambia cuando entra un movimiento; editar o confirmar no lo despierta.
-                        newsKey = s.txs.maxOfOrNull { it.id } ?: 0L, sayNow = pending.isNotEmpty(),
+                        newsKey = remember(s.txs) { s.txs.maxOfOrNull { it.id } ?: 0L }, sayNow = pending.isNotEmpty(),
                     )
                     // Lo que espera por ti, a un toque; si no hay nada, solo la flecha.
                     val waiting = when {
@@ -163,9 +167,9 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             if (h.plan.known) item(key = "soon") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) { Soon(h.ahead.outlook.events, now) { onTab(Tab.PLAN) } } }
             item(key = "fund") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { FundRow(h.fund) { onOverlay(Overlay.Fund) } } }
             item(key = "mov-h") { Box(Modifier.padding(horizontal = 16.dp)) { SectionTitle("Movimientos", "Ver todo") { onTab(Tab.SEARCH) } } }
-            if (recent.isEmpty()) item(key = "empty") { EmptyHint { onOverlay(Overlay.Add()) } }
+            if (recent.isEmpty()) item(key = "empty") { Box(Modifier.fillParentMaxHeight(0.6f)) { EmptyHint { onOverlay(Overlay.Add()) } } }
             items(recent, key = { "d" + it.first }) { (day, l) ->
-                DayCard(day, l, s, Modifier.animateItem().padding(horizontal = 16.dp), right, left, { onOverlay(Overlay.Peek(it)) }) { onOverlay(Overlay.Edit(it)) }
+                DayCard(day, now, l, s, Modifier.animateItem().padding(horizontal = 16.dp), right, left, { onOverlay(Overlay.Peek(it)) }) { onOverlay(Overlay.Edit(it)) }
             }
         }
 
@@ -188,7 +192,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
 /** El ícono de Plata en pequeño: el signo sobre su luz. */
 @Composable
 fun Mark(size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick) else Modifier), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).light(moving = false).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Volver a la portada", onClick = onClick).semantics { contentDescription = "Plata" } else Modifier), contentAlignment = Alignment.Center) {
         Sign(size * 0.66f, Color.White)
     }
 }
@@ -219,7 +223,8 @@ fun PendingCard(t: Tx, s: Snapshot, a: Actions, modifier: Modifier = Modifier, o
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.title, style = T.bodyM, maxLines = 1)
-                    Text(listOf(t.category, t.account.ifBlank { t.source.label }, Dates.time(t.ts)).joinToString(" · "), style = T.small, color = p.muted, maxLines = 2)
+                    Text(listOf(t.category, t.account.ifBlank { t.source.label }, t.method, Dates.time(t.ts)).filter { it.isNotBlank() }.joinToString(" · "), style = T.small, color = p.muted, maxLines = 2)
+                    if (t.note.isNotBlank()) Text(t.note, style = T.small, color = if (t.method == "USD") p.warn else p.muted, maxLines = 2)
                 }
                 Spacer(Modifier.width(8.dp))
                 MoneyText(t.signed, T.big, if (t.kind == Kind.INCOME) p.good else p.ink, sign = true)

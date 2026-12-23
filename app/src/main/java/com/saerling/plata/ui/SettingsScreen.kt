@@ -59,7 +59,7 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
     val st = s.settings
     val hide = LocalHide.current
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var name by remember { mutableStateOf(st.name) }
+    var name by remember(st.name) { mutableStateOf(st.name) }
     val access = a.notificationAccess()
     // El nombre se guarda al salir por cualquier camino: la flecha, el gesto de atrás o cerrar.
     val latest by rememberUpdatedState(name)

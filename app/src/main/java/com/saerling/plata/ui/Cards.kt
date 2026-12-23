@@ -96,13 +96,12 @@ private fun SmartAdd(s: Snapshot, a: Actions, initial: String, close: () -> Unit
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    PillButton(if (drafts.size > 1) "Agregar ${drafts.size} movimientos" else "Agregar", Modifier.fillMaxWidth()) {
+    CardFoot { PillButton(if (drafts.size > 1) "Agregar ${drafts.size} movimientos" else "Agregar", Modifier.fillMaxWidth()) {
         if (drafts.isEmpty()) { Vibra.error(view); a.toast("Escribe al menos un monto") } else {
             Vibra.guarda(view)
             a.addDrafts(drafts, if (photo != null && drafts.size == 1) Source.PHOTO else Source.TEXT); close()
         }
-    }
+    } }
 }
 
 @Composable
@@ -183,8 +182,7 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, close: () -> Unit
         Spacer(Modifier.height(8.dp))
         Text(initial.raw, style = T.small, color = p.muted, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface2).padding(12.dp), maxLines = 8)
     }
-    Spacer(Modifier.height(18.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    CardFoot { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (initial != null) IconBtn(Ico.Trash, "Borrar", tint = p.expense, bg = p.surface2) { deleteWithUndo(a, initial); close() }
         PillButton(if (initial?.pending == true) "Confirmar" else "Guardar", Modifier.weight(1f)) {
             if (value <= 0) { Vibra.error(view); a.toast("Escribe el monto"); return@PillButton }
@@ -193,7 +191,7 @@ fun TxForm(s: Snapshot, a: Actions, initial: Tx?, kind0: Kind, close: () -> Unit
             a.save(base.copy(amount = value, kind = kind, category = effectiveCat, merchant = merchant.trim(), note = note.trim(), ts = ts, pending = false))
             close()
         }
-    }
+    } }
 }
 
 /** Fondo de emergencia: apartar, usar, meta y porcentaje automático de cada ingreso. */
@@ -242,7 +240,7 @@ fun FundScreen(s: Snapshot, a: Actions, now: Long, close: () -> Unit) {
                     val v = amount.toLongOrNull() ?: 0
                     when {
                         v <= 0 -> { Vibra.error(view); a.toast("Escribe el monto") }
-                        mode == 1 && v > e.balance -> { Vibra.error(view); a.toast("El fondo tiene ${Money.fmt(e.balance)}") }
+                        mode == 1 && v > e.balance -> { Vibra.error(view); a.toast(if (s.settings.hideAmounts) "El fondo no tiene tanto" else "El fondo tiene ${Money.fmt(e.balance)}") }
                         else -> { Vibra.guarda(view); a.addFund(if (mode == 0) v else -v, note.trim().ifBlank { if (mode == 0) "Aporte" else "Emergencia" }); amount = ""; note = "" }
                     }
                 }
@@ -309,9 +307,11 @@ fun SimulateCard(s: Snapshot, now: Long, close: () -> Unit) {
 @Composable
 private fun Compare(label: String, a: Long, b: Long, hide: Boolean) {
     val p = P
+    // Las cifras de ocho dígitos se abrevian para que no se corten.
+    fun m(v: Long) = if (!hide && kotlin.math.abs(v) >= 10_000_000) Money.short(v) else money(v, hide)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
-        Text(money(a, hide), style = T.small, color = p.muted, modifier = Modifier.width(92.dp), textAlign = TextAlign.End, maxLines = 1)
-        Text(money(b, hide), style = T.num, color = if (b < a) p.expense else p.ink, modifier = Modifier.width(92.dp), textAlign = TextAlign.End, maxLines = 1)
+        Text(m(a), style = T.small, color = p.muted, modifier = Modifier.width(92.dp), textAlign = TextAlign.End, maxLines = 1)
+        Text(m(b), style = T.num, color = if (b < a) p.expense else p.ink, modifier = Modifier.width(92.dp), textAlign = TextAlign.End, maxLines = 1)
     }
 }

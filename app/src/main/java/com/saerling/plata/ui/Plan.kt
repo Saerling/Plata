@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +66,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
     var edit by remember { mutableStateOf<PlanEdit?>(null) }
     val fixed = remember(s.recurring) { s.recurring.filter { it.active && it.kind == Kind.EXPENSE }.sumOf { Asistente.perMonth(it) } }
 
-    Screen("Plan", "Presupuesto, pagos programados y metas") {
+    Box(Modifier.fillMaxSize().imePadding()) { Screen("Plan", "Presupuesto, pagos programados y metas") {
         item(key = "budget") {
             Panel(Modifier.fillMaxWidth().appear(0), onClick = { edit = PlanEdit.Budget }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,7 +212,7 @@ fun Plan(s: Snapshot, a: Actions, now: Long, onFund: () -> Unit = {}) {
                 }
             }
         }
-    }
+    } }
 
     val e = edit ?: return
     Grow({ edit = null }) { close ->
@@ -326,7 +328,9 @@ private fun RecurringCard(s: Snapshot, r: Recurring, a: Actions, now: Long, clos
         else {
             Vibra.guarda(view)
             // Conserva la hora si la fecha no cambió; si es nueva, a las 9 de la mañana.
-            val at = if (r.id != 0L && next == Dates.startOfDay(r.next)) r.next else next + 9 * 3_600_000L
+            var at = if (r.id != 0L && next == Dates.startOfDay(r.next)) r.next else next + 9 * 3_600_000L
+            // Al reactivar uno pausado, sigue desde la próxima fecha: los cobros de la pausa no se registran.
+            if (active && !r.active) while (at < Dates.startOfDay(now)) at = Dates.next(at, period)
             a.saveRecurring(r.copy(name = name.trim(), amount = v, kind = kind, period = period, category = cat, autoAdd = auto, active = active, next = at))
             close()
         }

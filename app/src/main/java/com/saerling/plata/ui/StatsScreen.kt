@@ -56,7 +56,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
     val income = txs.filter { it.kind == Kind.INCOME }.sumOf { it.amount }
     val byCat = remember(exp) { exp.groupBy { it.category }.map { s.cat(it.key) to it.value.sumOf { t -> t.amount } }.sortedByDescending { it.second } }
     val daily = remember(s.txs, start, end, range) { if (range <= 1) Stats.daily(s, start, end) else null }
-    val months = remember(s.txs) { Stats.months(s, 6) }
+    val months = remember(s.txs, cur) { Stats.months(s, 6) }
     val merchants = remember(exp) { Stats.topMerchants(exp) }
     val accounts = remember(exp) { exp.groupBy { it.account.ifBlank { "Manual / efectivo" } }.map { it.key to it.value.sumOf { t -> t.amount } }.sortedByDescending { it.second } }
     val ants = exp.filter { it.category == "Gasto hormiga" || it.amount <= s.settings.antLimit }
@@ -312,7 +312,7 @@ private fun DayGrid(daily: LongArray, start: Long, todayIdx: Int) {
                         ) {
                             Text(java.util.Calendar.getInstance().apply { timeInMillis = start + i * Dates.DAY + Dates.DAY / 2 }.get(java.util.Calendar.DAY_OF_MONTH).toString(),
                                 style = T.axis,
-                                color = if (t > 0.55f) p.bg else p.muted)
+                                color = if (t > 0.55f) p.bg else if (t > 0f) p.ink else p.muted)
                         }
                     }
                 }

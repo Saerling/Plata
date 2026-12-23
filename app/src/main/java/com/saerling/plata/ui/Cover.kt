@@ -65,6 +65,9 @@ private val grain: ImageBitmap by lazy(LazyThreadSafetyMode.NONE) {
     android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
+/** Cuánto se ha deslizado la luz: pasa una sola vez por apertura, y la portada de carga y la de Inicio comparten el mismo punto. */
+private var drift = 0f
+
 /**
  * La luz con grano de Plata: una imagen de 4 KB calculada de antemano, no un efecto que corre.
  * Al abrir se desliza unos segundos y se queda quieta: después no gasta nada.
@@ -72,8 +75,8 @@ private val grain: ImageBitmap by lazy(LazyThreadSafetyMode.NONE) {
 @Composable
 fun Modifier.light(moving: Boolean = true): Modifier {
     val img = ImageBitmap.imageResource(R.drawable.luz)
-    val t = remember { Animatable(if (moving && !quieto()) 0f else 1f) }
-    LaunchedEffect(Unit) { if (t.value < 1f) t.animateTo(1f, tween(7000, easing = Smooth)) }
+    val t = remember { Animatable(if (moving && !quieto()) drift else 1f) }
+    LaunchedEffect(Unit) { if (t.value < 1f) t.animateTo(1f, tween((7000 * (1f - drift)).toInt(), easing = Smooth)) { drift = value } }
     val g = remember { ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated)) }
     return drawBehind {
         val k = max(size.width / img.width, size.height / img.height) * (1f + 0.22f * (1f - t.value))
@@ -141,17 +144,19 @@ data class Said(val number: String, val line: String)
  * [news] es lo último que pasó; al cambiar (o al tocar el signo) se cierra, abre los ojos, lo dice y vuelve a lo suyo.
  */
 @Composable
-fun Cover(base: Said?, news: Said?, newsKey: Any?, sayNow: Boolean, modifier: Modifier = Modifier) {
+fun Cover(base: Said?, news: Said?, newsKey: Long, sayNow: Boolean, modifier: Modifier = Modifier) {
     val white = Color.White
     val view = LocalView.current
     val j = remember { Animatable(0f) }; val e = remember { Animatable(0f) }
     var saying by remember { mutableStateOf<Said?>(null) }
     var taps by remember { mutableIntStateOf(0) }
     var done by remember { mutableIntStateOf(0) }
-    var seen by remember { mutableStateOf(if (sayNow) null else newsKey) }
+    var seen by remember { mutableStateOf(if (sayNow) -1L else newsKey) }
     val said by androidx.compose.runtime.rememberUpdatedState(news)
     LaunchedEffect(newsKey, taps) {
-        val fresh = newsKey != seen
+        // Solo lo nuevo sube el número; al borrar el último, no se anuncia uno viejo.
+        val fresh = newsKey > seen
+        if (newsKey < seen) seen = newsKey
         if (!fresh && taps == done) return@LaunchedEffect
         if (taps == done) delay(700)
         seen = newsKey; done = taps
@@ -188,7 +193,7 @@ fun Cover(base: Said?, news: Said?, newsKey: Any?, sayNow: Boolean, modifier: Mo
 fun fitted(text: String, style: TextStyle, w: Dp): TextStyle {
     val tm = rememberTextMeasurer(4)
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { w.toPx() }
-    return remember(text.length, style, px) {
+    return remember(text, style, px) {
         val k = min(1f, px / max(1, tm.measure(text, style, maxLines = 1, softWrap = false).size.width))
         if (k >= 1f) style else style.copy(fontSize = style.fontSize * (k * 0.98f))
     }

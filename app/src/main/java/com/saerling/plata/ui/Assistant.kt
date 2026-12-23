@@ -97,7 +97,7 @@ fun Assistant(s: Snapshot, a: Actions, initial: String, close: () -> Unit, onSma
                 val (mine, text) = chat[i]
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                     Box(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(if (mine) p.ink else p.surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(text, color = if (mine) p.bg else p.ink)
+                        Text(if (mine) text else veil(text, s.settings.hideAmounts), color = if (mine) p.bg else p.ink)
                     }
                 }
             }

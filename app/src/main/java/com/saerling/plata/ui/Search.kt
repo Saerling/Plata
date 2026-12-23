@@ -126,7 +126,7 @@ fun Search(s: Snapshot, a: Actions, now: Long, onOverlay: (Overlay?) -> Unit) {
             Text(if (q.isBlank() && active == 0) "Aún no hay movimientos en este periodo." else if (q.isBlank()) "Nada coincide con estos filtros. Prueba quitando alguno." else "Nada coincide con «${q.trim()}». Prueba con otra palabra o quita filtros.",
                 style = T.small, color = p.muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 18.dp))
         }
-        items(byDay, key = { "d" + it.first }) { (day, list) -> DayCard(day, list, s, Modifier.animateItem(), right, left, { onOverlay(Overlay.Peek(it)) }) { onOverlay(Overlay.Edit(it)) } }
+        items(byDay, key = { "d" + it.first }) { (day, list) -> DayCard(day, now, list, s, Modifier.animateItem(), right, left, { onOverlay(Overlay.Peek(it)) }) { onOverlay(Overlay.Edit(it)) } }
     }
 }
 

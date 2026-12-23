@@ -62,6 +62,17 @@ class CopiaTest {
         assertTrue(Asistente.answer("¿Cuánto me queda?", s).contains(Money.fmt(s.today().plan.today)))
     }
 
+    /** El CSV que Plata exporta vuelve con la misma fecha y hora, y leerlo dos veces da lo mismo. */
+    @Test fun elCsvEsEstable() {
+        val s = Muestra.snap(); val csv = Backup.toCsv(s.txs)
+        val a = Backup.fromCsv(csv) { _, _ -> "Otros" }; Thread.sleep(5); val b = Backup.fromCsv(csv) { _, _ -> "Otros" }
+        assertEquals(a, b); assertEquals(s.txs.map { it.ts / 60_000 }, a.map { it.ts / 60_000 }); assertEquals(s.txs.map { it.signed }, a.map { it.signed })
+    }
+
+    @Test fun montosOcultosEnRespuestas() {
+        assertEquals("Te quedan \$ •••• y \$ ••••.", com.saerling.plata.ui.veil("Te quedan \$1.230.200 y -\$36,1k.", true))
+    }
+
     /** Al escribir otro emoji, queda el último y entero. */
     @Test fun ultimoEmoji() { assertEquals("🏠", firstEmoji("🍔🏠")); assertEquals("", firstEmoji("")) }
 }

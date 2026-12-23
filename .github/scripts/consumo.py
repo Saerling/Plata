@@ -70,18 +70,14 @@ def desliza(arriba=True, ms=250):
     a, b = ("1700", "700") if arriba else ("700", "1700")
     sh("shell", "input", "swipe", "540", a, "540", b, str(ms))
 
-def mide(tag, dir_):
-    os.makedirs(dir_, exist_ok=True)
+def apk_de(tag):
     num = tag.lstrip("v")
     apk = f"Plata-{num}.apk"
     if not os.path.exists(apk):
         urllib.request.urlretrieve(f"https://github.com/Saerling/Plata/releases/download/{tag}/{apk}", apk)
-    r = {"apk_kb": round(os.path.getsize(apk) / 1024)}
-    sh("uninstall", PKG)
-    print(sh("install", "-r", apk, t=300))
-    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(6)
-    foto(f"{dir_}/00-bienvenida.png")
-    toca("Ahora no", espera=3)
+    return apk
+
+def llena():
     for d in DATOS:
         subprocess.run(["adb", "shell", "am start -W -a android.intent.action.SEND -t text/plain -n " + ACT + " --es android.intent.extra.TEXT \"$(printf '%b' '" + d.replace("\n", "\\n") + "')\""], timeout=60)
         time.sleep(3)
@@ -89,6 +85,27 @@ def mide(tag, dir_):
             sh("shell", "input", "keyevent", "4"); time.sleep(1)
             toca("Agregar 4", "Agregar 3", "Agregar 2")
         time.sleep(2)
+
+def encima(vieja, nueva, dir_):
+    """Instala la nueva sobre la vieja con datos y revisa que sigan ahí."""
+    sh("uninstall", PKG); sh("install", apk_de(vieja), t=300)
+    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(5); toca("Ahora no", espera=3); llena()
+    sh("shell", "am", "force-stop", PKG); sh("shell", "logcat", "-c")
+    print("encima:", sh("install", "-r", apk_de(nueva), t=300).strip())
+    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(7); toca("Buscar", espera=2.5); foto(f"{dir_}/encima-de-{vieja}.png")
+    t = " ".join((n.get("text") or "") for n in nodos())
+    return {"movimientos": (re.search(r"(\d+) MOVIMIENTOS", t) or [None, None])[1], "cierres": sh("shell", "logcat", "-d", "-s", "AndroidRuntime:E").count("FATAL EXCEPTION")}
+
+def mide(tag, dir_):
+    os.makedirs(dir_, exist_ok=True)
+    apk = apk_de(tag)
+    r = {"apk_kb": round(os.path.getsize(apk) / 1024)}
+    sh("uninstall", PKG)
+    print(sh("install", "-r", apk, t=300))
+    sh("shell", "am", "start", "-W", "-n", ACT); time.sleep(6)
+    foto(f"{dir_}/00-bienvenida.png")
+    toca("Ahora no", espera=3)
+    llena()
     # Arranque en frío.
     t = []
     for _ in range(8):
@@ -139,5 +156,8 @@ if __name__ == "__main__":
     for tag in sys.argv[1:]:
         print("==", tag)
         sal[tag] = mide(tag, f"consumo/{tag}")
+        json.dump(sal, open("consumo/medidas.json", "w"), indent=1, ensure_ascii=False)
+    if len(sys.argv) > 2:
+        sal["encima"] = encima(sys.argv[1], sys.argv[2], f"consumo/{sys.argv[2]}")
         json.dump(sal, open("consumo/medidas.json", "w"), indent=1, ensure_ascii=False)
     print(json.dumps(sal, indent=1, ensure_ascii=False))

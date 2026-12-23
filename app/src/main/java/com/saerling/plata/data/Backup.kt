@@ -118,11 +118,11 @@ object Backup {
     }
 
     private fun parseDate(s: String): Long {
-        val m = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").find(s) ?: Regex("(\\d{1,2})/(\\d{1,2})/(\\d{2,4})").find(s)?.let { r ->
-            val (d, mo, y) = r.destructured
-            return java.util.Calendar.getInstance().apply { set(if (y.length == 2) 2000 + y.toInt() else y.toInt(), mo.toInt() - 1, d.toInt(), 12, 0) }.timeInMillis
-        } ?: return System.currentTimeMillis()
-        val (y, mo, d) = m.destructured
-        return java.util.Calendar.getInstance().apply { set(y.toInt(), mo.toInt() - 1, d.toInt(), 12, 0) }.timeInMillis
+        val iso = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").find(s)
+        val (d, mo, y) = iso?.destructured?.let { (y, m, d) -> Triple(d, m, y) }
+            ?: Regex("(\\d{1,2})/(\\d{1,2})/(\\d{2,4})").find(s)?.destructured?.let { (d, m, y) -> Triple(d, m, y) } ?: return System.currentTimeMillis()
+        // Con la hora si viene; si no, a mediodía. Sin segundos, para que el mismo archivo dé siempre la misma fecha.
+        val (h, mi) = Regex("\\b(\\d{1,2}):(\\d{2})").find(s)?.destructured?.let { (h, m) -> h.toInt() to m.toInt() } ?: (12 to 0)
+        return java.util.Calendar.getInstance().apply { clear(); set(if (y.length == 2) 2000 + y.toInt() else y.toInt(), mo.toInt() - 1, d.toInt(), h, mi) }.timeInMillis
     }
 }

@@ -187,10 +187,10 @@ fun TxRow(t: Tx, cat: Category, onHold: () -> Unit, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(t.title, style = T.bodyM, maxLines = 1)
             val sub = buildString {
+                if (t.pending) append("Por confirmar · ")
                 append(cat.name)
                 if (t.account.isNotBlank()) append(" · ").append(t.account)
                 if (t.source == Source.NOTIF) append(" · auto")
-                if (t.pending) append(" · por confirmar")
             }
             Text(sub, style = T.small, color = if (t.pending) p.warn else p.muted, maxLines = 1)
         }
@@ -287,6 +287,10 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/** Con los montos ocultos, las respuestas tampoco los dicen. */
+private val cifra = Regex("[-+]?\\$\\s?\\d(?:[\\d.,]*\\d)?(?:\\s?[kM]\\b)?")
+fun veil(t: String, hide: Boolean) = if (hide) cifra.replace(t, Regex.escapeReplacement("$ ••••")) else t
+
 /** Escribes 18500 y se lee $18.500, en el mismo campo. */
 private object Pesos : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -320,11 +324,11 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Mod
 
 /** Los movimientos de un día en una tarjeta: fecha en letra de máquina con el neto del día, filas separadas por líneas finas. */
 @Composable
-fun DayCard(day: Long, list: List<Tx>, s: Snapshot, modifier: Modifier = Modifier, right: ((Tx) -> SwipeDo?)? = null, left: ((Tx) -> SwipeDo?)? = null, onHold: (Tx) -> Unit = {}, onOpen: (Tx) -> Unit) {
+fun DayCard(day: Long, now: Long, list: List<Tx>, s: Snapshot, modifier: Modifier = Modifier, right: ((Tx) -> SwipeDo?)? = null, left: ((Tx) -> SwipeDo?)? = null, onHold: (Tx) -> Unit = {}, onOpen: (Tx) -> Unit) {
     val p = P
     Column(modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(Dates.dayLabel(day).uppercase(), style = T.mono, color = p.label, modifier = Modifier.weight(1f))
+            Text(Dates.dayLabel(day, now).uppercase(), style = T.mono, color = p.label, modifier = Modifier.weight(1f))
             val net = remember(list) { list.sumOf { if (it.pending) 0L else it.signed } }
             Text(money(net, LocalHide.current, true), style = T.mono, color = p.muted)
         }

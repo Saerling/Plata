@@ -4,10 +4,9 @@ on:
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: apk, cancel-in-progress: true }
-# Un commit con «[sin publicar]» en el mensaje corre las pruebas y las capturas, pero no publica versión.
+# Un commit con «[sin publicar]» compila, prueba y toma capturas, pero no publica versión.
 jobs:
   build:
-    if: "!contains(github.event.head_commit.message, '[sin publicar]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,12 +27,12 @@ jobs:
       - name: Compilar el APK
         if: steps.llave.outputs.ok == 'si'
         env: { PLATA_KEYSTORE_FILE: "${{ runner.temp }}/plata.p12", PLATA_KEYSTORE_PASSWORD: "${{ secrets.PLATA_KEYSTORE_PASSWORD }}" }
-        run: gradle :app:assembleRelease --no-daemon --stacktrace && mv app/build/outputs/apk/release/app-release.apk Plata-0.1.${{ github.run_number }}.apk
+        run: gradle :app:assembleRelease --no-daemon --stacktrace && mv app/build/outputs/apk/release/app-release.apk Plata-0.1.${{ github.run_number }}.apk && stat -c 'APK %s bytes' Plata-*.apk
       - uses: actions/upload-artifact@v4
         if: steps.llave.outputs.ok == 'si'
         with: { name: Plata-apk, path: "Plata-*.apk" }
       - uses: softprops/action-gh-release@v2
-        if: steps.llave.outputs.ok == 'si'
+        if: steps.llave.outputs.ok == 'si' && !contains(github.event.head_commit.message, '[sin publicar]')
         with:
           tag_name: "v0.1.${{ github.run_number }}"
           name: "Plata 0.1.${{ github.run_number }}"

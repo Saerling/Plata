@@ -72,7 +72,7 @@ fun PlanChanges(s: Snapshot, a: Actions, now: Long, modifier: Modifier = Modifie
             Field(input, { input = it }, "Dile a Plata qué cambia…", bg = p.surface2, onSend = { send() }) { IconBtn(Ico.Send, "Agregar", tint = if (input.isBlank()) p.faint else p.brand) { send() } }
             if (answer.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                Text(answer, style = T.small, color = p.muted)
+                Text(veil(answer, hide), style = T.small, color = p.muted)
             }
             if (list.isEmpty() && answer.isEmpty()) {
                 Spacer(Modifier.height(12.dp))

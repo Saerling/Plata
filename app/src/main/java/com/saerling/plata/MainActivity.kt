@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
     private val openDoc = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::importFrom) }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    private val keyguardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) unlocked = true }
+    private val keyguardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == RESULT_OK) unlocked = true else declined = true }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
@@ -130,8 +130,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (s.settings.lock && !unlocked) {
                     SideEffect { bars.isAppearanceLightStatusBars = false; bars.isAppearanceLightNavigationBars = false }
-                    Box(Modifier.fillMaxSize().light(moving = false)) {
-                        Cover(null, null, null, false)
+                    Box(Modifier.fillMaxSize().light()) {
+                        Cover(null, null, 0L, false)
                         PillButton("Desbloquear", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp), primary = false) { authenticate() }
                     }
                 } else {
@@ -157,7 +157,8 @@ class MainActivity : ComponentActivity() {
         if (access && !BankListener.connected) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
         if (away != 0L && SystemClock.elapsedRealtime() - away > 3 * 60_000) unlocked = false
         away = 0L
-        if (repo.settings().lock && !unlocked) authenticate() else unlocked = true
+        // Si acabas de cancelar, se queda el botón «Desbloquear» en vez de volver a preguntar sin parar.
+        if (repo.settings().lock && !unlocked) { if (!declined) authenticate(); declined = false } else unlocked = true
         if (repo.state.value.loaded) {
             repo.refreshRecurring()
             // Lo que ya pasó (una fecha de pago vencida, días sin pasaje que terminaron) se borra solo.
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var asking = false
+    private var declined = false
 
     /** Huella, cara o el PIN del teléfono, con el diálogo de Android. */
     private fun authenticate() {
@@ -212,7 +214,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Abre otra app para traer algo (foto, voz, archivo) sin que el bloqueo borre lo que ibas escribiendo. */
-    private fun <I> ActivityResultLauncher<I>.go(input: I) { away = SystemClock.elapsedRealtime(); launch(input) }
+    private fun <I> ActivityResultLauncher<I>.go(input: I) {
+        away = SystemClock.elapsedRealtime()
+        try { launch(input) } catch (e: Exception) { away = 0L; throw e }
+    }
 
     /** Decodifica la foto reducida (≈1600 px) fuera del hilo principal: suficiente para leer el recibo sin gastar 48 MB. */
     private fun ocrScaled(uri: Uri) {
@@ -259,7 +264,7 @@ class MainActivity : ComponentActivity() {
                     r.tx.size
                 } else {
                     val l = Backup.fromCsv(text) { d, k -> repo.guessCategory(d, k) }
-                    repo.importAll(l); l.size
+                    repo.importCsv(l); l.size
                 }
             }.getOrElse { -1 }
             runOnUiThread { if (n < 0) toast("No reconocí el formato") else toast("Leí $n movimientos; los que ya tenías no se repiten") }
@@ -279,13 +284,23 @@ class MainActivity : ComponentActivity() {
     /** Avisos propios: la píldora sobre la barra. */
     private fun toast(m: String) = Notice.show(m)
 
+    /** Quita el aviso de un movimiento que ya resolviste aquí. */
+    private fun read(id: Long) = NotificationManagerCompat.from(this).cancel(id.toInt())
+
     private val actions = object : Actions {
-        override fun save(t: Tx) { repo.save(t) }
-        override fun confirm(t: Tx) { repo.confirm(t); NotificationManagerCompat.from(this@MainActivity).cancel(t.id.toInt()) }
-        override fun confirmAll() { repo.confirmAll() }
-        override fun delete(t: Tx) { repo.delete(t.id); NotificationManagerCompat.from(this@MainActivity).cancel(t.id.toInt()) }
+        override fun save(t: Tx) {
+            // Al anotar algo nuevo, si con eso llegas al 80 % o pasas el tope, lo dice.
+            if (t.id == 0L) repo.capNotice(t)?.let(::toast) else read(t.id)
+            repo.save(t)
+        }
+        override fun confirm(t: Tx) { repo.confirm(t); read(t.id) }
+        override fun confirmAll() { repo.state.value.pending.forEach { read(it.id) }; repo.confirmAll() }
+        override fun delete(t: Tx) { repo.delete(t.id); read(t.id) }
         override fun restore(t: Tx) { repo.restore(t) }
-        override fun addDrafts(list: List<Draft>, source: Source) { repo.addDrafts(list, source); toast(if (list.size == 1) "Anotado" else "Anotados ${list.size} movimientos") }
+        override fun addDrafts(list: List<Draft>, source: Source) {
+            val cap = repo.capNotice(list)
+            repo.addDrafts(list, source); toast(cap ?: if (list.size == 1) "Anotado" else "Anotados ${list.size} movimientos")
+        }
         override fun guess(text: String, kind: Kind) = repo.guessCategory(text, kind)
         override fun settings(f: (com.saerling.plata.data.Settings) -> com.saerling.plata.data.Settings) { repo.update(f) }
         override fun saveCategory(c: Category) { repo.saveCategory(c) }
@@ -342,7 +357,8 @@ class MainActivity : ComponentActivity() {
         override fun installUpdate() {
             val r = update ?: return
             if (!Updater.canInstall(this@MainActivity)) {
-                toast("Permite que Plata instale su actualización y vuelve a tocar Actualizar")
+                // Aviso del sistema: el propio quedaría tapado por la pantalla de permisos que se abre.
+                android.widget.Toast.makeText(this@MainActivity, "Permite que Plata instale su actualización y vuelve a tocar Actualizar", android.widget.Toast.LENGTH_LONG).show()
                 Updater.askInstallPermission(this@MainActivity)
                 return
             }

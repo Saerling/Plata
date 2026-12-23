@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,8 +33,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -62,6 +65,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,15 +125,16 @@ private fun LayerView(l: Layer) {
     val close: () -> Unit = remember { {
         if (!closing) { closing = true; scope.launch { if (!q) open.animateTo(0f, tween(210, easing = Smooth)); l.onClosed() } }
     } }
-    PredictiveBackHandler(!closing) { events ->
-        try { events.collect { back = it.progress }; close() } catch (e: CancellationException) { Animatable(back).animateTo(0f) { back = value }; throw e }
+    // Mientras se cierra sigue atendiendo «atrás»: un segundo gesto rápido no saca de la app.
+    PredictiveBackHandler { events ->
+        try { events.collect { back = it.progress }; close() } catch (e: CancellationException) { scope.launch { Animatable(back).animateTo(0f) { back = value } }; throw e }
     }
     val sys = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = open.value.coerceIn(0f, 1f) * if (l.full) 0f else if (p.dark) 0.6f else 0.28f) }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar") { close() })
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar") { close() }.semantics { contentDescription = "Cerrar" })
         val shape = remember { Path() }
         val rad = if (l.full) 0f else 28f
         Box(
@@ -159,7 +167,7 @@ private fun LayerView(l: Layer) {
                     if (!l.full) drawPath(shape, p.line, style = Stroke(1.dp.toPx()))
                 }
                 // El contenido se asienta con un rebote leve mientras la tarjeta crece.
-                .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                .pointerInput(Unit) { detectTapGestures {} },
         ) {
             Box(Modifier.graphicsLayer { alpha = ((open.value - 0.25f) / 0.6f).coerceIn(0f, 1f); translationY = (1f - open.value) * 14.dp.toPx() }) {
                 if (l.full) l.content(close)
@@ -174,11 +182,31 @@ private fun LayerView(l: Layer) {
                     }, Orientation.Vertical, onDragStopped = { v -> if (past || v > 1400f) close() else drag.animateTo(0f, spring(0.7f, 400f)) }), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(34.dp, 4.dp).clip(CircleShape).background(p.line))
                     }
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { l.content(close) }
+                    val foot = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+                    CompositionLocalProvider(LocalFoot provides foot) {
+                        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { l.content(close) }
+                    }
+                    Foot(foot)
                 }
             }
         }
     }
+}
+
+private val LocalFoot = staticCompositionLocalOf<MutableState<(@Composable () -> Unit)?>?> { null }
+
+/** Lo que va fijo al pie de la tarjeta, siempre a la vista aunque el contenido sea largo. */
+@Composable
+fun CardFoot(content: @Composable () -> Unit) {
+    val f = LocalFoot.current ?: return content()
+    SideEffect { f.value = content }
+    DisposableEffect(Unit) { onDispose { f.value = null } }
+}
+
+@Composable
+private fun Foot(f: MutableState<(@Composable () -> Unit)?>) {
+    val c = f.value ?: return
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { c() }
 }
 
 /** Cabeza de una tarjeta que creció: su título y la esfera de cerrar. */
@@ -196,11 +224,10 @@ fun CardHead(title: String, close: () -> Unit, sub: String? = null) {
 /** Botones al pie de una tarjeta: la acción principal rellena, a la derecha. */
 @Composable
 fun CardActions(primary: String, onPrimary: () -> Unit, secondary: String? = null, danger: Boolean = false, onSecondary: () -> Unit = {}) {
-    Spacer(Modifier.height(16.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    CardFoot { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (secondary != null) PillButton(secondary, Modifier.weight(1f), primary = false, tint = if (danger) P.expense else P.ink, onClick = onSecondary)
         PillButton(primary, Modifier.weight(1.3f), onClick = onPrimary)
-    }
+    } }
 }
 
 /** Avisos: una píldora pequeña sobre la barra que se va sola. Mientras algo trabaja, lleva los puntos en órbita y se queda. */
@@ -226,7 +253,7 @@ fun NoticePill(modifier: Modifier, bottom: Dp) {
     val s = last ?: return
     Row(
         modifier.padding(bottom = bottom).padding(horizontal = 16.dp).graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 24.dp.toPx() }
-            .clip(CircleShape).background(p.ink).padding(start = 16.dp, end = if (s.action != null) 6.dp else 16.dp).height(44.dp),
+            .semantics { liveRegion = LiveRegionMode.Polite }.clip(CircleShape).background(p.ink).padding(start = 16.dp, end = if (s.action != null) 6.dp else 16.dp).height(44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (s.busy) { Orbit(p.bg); Spacer(Modifier.width(10.dp)) }

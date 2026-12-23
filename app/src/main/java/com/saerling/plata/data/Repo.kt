@@ -120,7 +120,7 @@ class Repo(private val ctx: Context) {
     private fun write(block: () -> Unit) = io.launch { block(); reload() }
 
     /** Para receptores que deben esperar a que quede guardado antes de terminar. */
-    fun blocking(block: Repo.() -> kotlinx.coroutines.Job) = runBlocking { block().join() }
+    fun blocking(block: Repo.() -> kotlinx.coroutines.Job?) = runBlocking { block()?.join() }
 
     // ---------- Ajustes ----------
     private fun readSettings() = Settings(
@@ -158,8 +158,7 @@ class Repo(private val ctx: Context) {
             .putString("adjust", Adjust.encodeAll(s.adjusts)).putBoolean("cloudOn", s.cloudOn)
             .putInt("swR", s.swipeRight.ordinal).putInt("swL", s.swipeLeft.ordinal).apply()
         _state.update { it.copy(settings = s) }
-        Nube.push(ctx, _state.value)
-        Widgets.refresh(ctx)
+        io.launch { Nube.push(ctx, _state.value); Widgets.refresh(ctx) }
     }
 
     // ---------- Movimientos ----------
@@ -203,9 +202,12 @@ class Repo(private val ctx: Context) {
         }
     }
 
-    private fun newOnly(list: List<Tx>): List<Tx> {
-        val have = db.allTx().mapTo(HashSet()) { listOf(it.ts, it.amount, it.kind, it.merchant) }
-        return list.filter { listOf(it.ts, it.amount, it.kind, it.merchant) !in have }
+    /** Los que aún no están. Dos compras iguales el mismo día siguen siendo dos. */
+    private fun newOnly(list: List<Tx>, day: Boolean = false): List<Tx> {
+        fun key(t: Tx) = listOf(if (day) Dates.startOfDay(t.ts) else t.ts, t.amount, t.kind, t.merchant.trim().lowercase())
+        val have = HashMap<List<Any>, Int>()
+        db.allTx().forEach { have.merge(key(it), 1, Int::plus) }
+        return list.filter { val k = key(it); val n = have[k] ?: 0; if (n > 0) have[k] = n - 1; n == 0 }
     }
 
     fun confirm(t: Tx) = save(t.copy(pending = false))
@@ -213,18 +215,16 @@ class Repo(private val ctx: Context) {
     fun delete(id: Long) = write { db.deleteTx(id) }
     fun restore(t: Tx) = write { db.upsertTx(t.copy(id = 0)) }
 
+    private fun asTx(d: Draft, source: Source) = Tx(amount = d.amount, kind = d.kind, category = d.category ?: guessCategory(d.text, d.kind), merchant = d.text.take(40), ts = d.ts, source = source)
+
     fun addDrafts(drafts: List<Draft>, source: Source) = write {
-        val s = _state.value
-        val inc = s.cats.filter { it.kind == Kind.INCOME }.map { it.name }.toSet()
-        val list = drafts.map { d ->
-            Tx(amount = d.amount, kind = d.kind, category = d.category ?: Categorizer.guess(d.text, d.kind, s.rules, Defaults.keywords, inc),
-                merchant = d.text.take(40), ts = d.ts, source = source)
-        }
+        val list = drafts.map { asTx(it, source) }
         db.insertMany(list)
         list.forEach(::autoFund)
     }
 
-    fun importAll(list: List<Tx>) = write { db.insertMany(newOnly(list)) }
+    /** Un CSV puede traer solo la fecha: se compara por día, monto y comercio. */
+    fun importCsv(list: List<Tx>) = write { db.insertMany(newOnly(list, day = true)) }
 
     /** Llega desde el lector de notificaciones. Devuelve el movimiento guardado, o null si era repetido. */
     fun onDetected(d: Detected): Tx? = runBlocking(one) {
@@ -288,6 +288,8 @@ class Repo(private val ctx: Context) {
         val now = System.currentTimeMillis()
         if (s.recurring.any { it.active && it.next <= now }) write { applyRecurring() }
     }
+
+    fun capNotice(drafts: List<Draft>): String? = drafts.map { asTx(it, Source.TEXT) }.groupBy { it.category }.values.firstNotNullOfOrNull { l -> capNotice(l[0].copy(amount = l.sumOf { it.amount })) }
 
     /** Lo que ya llevas gastado del tope de su categoría con este movimiento, si pasa del 80 %; null si no hay nada que avisar. */
     fun capNotice(t: Tx): String? {

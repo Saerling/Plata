@@ -74,7 +74,7 @@ class ActionReceiver : BroadcastReceiver() {
         Thread {
             try {
                 repo.load()
-                repo.byId(id)?.let { t -> repo.blocking { if (intent.action == ADD) confirm(t) else delete(t.id) } }
+                repo.byId(id)?.let { t -> repo.blocking { if (intent.action == ADD) confirm(t) else if (t.pending) delete(t.id) else null } }
                 NotificationManagerCompat.from(ctx).cancel(id.toInt())
             } finally { pr.finish() }
         }.start()
