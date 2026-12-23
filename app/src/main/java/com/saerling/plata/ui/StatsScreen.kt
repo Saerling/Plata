@@ -108,7 +108,7 @@ fun StatsScreen(s: Snapshot, now: Long) {
                         Legend(p.ink, "Este"); if (prevDaily?.any { it > 0 } == true) { Spacer(Modifier.width(10.dp)); Legend(p.muted, "Anterior", dashed = true) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Cumulative(daily, prevDaily, todayIdx, Modifier.fillMaxWidth().height(110.dp))
+                    Cumulative(daily, prevDaily?.takeIf { l -> l.any { it > 0 } }, todayIdx, Modifier.fillMaxWidth().height(110.dp))
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth()) {
                         val axis = T.axis

@@ -79,17 +79,17 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
         val coverPx = with(density) { coverH.toPx() }
         val headPx = with(density) { (top + 56.dp).toPx() }
         fun gone() = if (list.firstVisibleItemIndex > 0) coverPx else list.firstVisibleItemScrollOffset.toFloat()
-        val onBlue by remember(coverPx) { derivedStateOf { gone() < coverPx * 0.3f } }
-        val headBlue by remember(coverPx) { derivedStateOf { gone() < coverPx - headPx } }
+        val onBlue by remember(coverPx, headPx) { derivedStateOf { gone() < coverPx * 0.3f } }
+        val headBlue by remember(coverPx, headPx) { derivedStateOf { gone() < coverPx - headPx } }
         LaunchedEffect(onBlue) { onCover(onBlue) }
         suspend fun toCover() = list.animateScrollToItem(0)
         suspend fun below() = list.animateScrollToItem(1, -headPx.toInt())
-        if (startBelow) LaunchedEffect(Unit) { list.scrollToItem(1, -headPx.toInt()) }
+        if (startBelow) LaunchedEffect(headPx) { list.scrollToItem(1, -headPx.toInt()) }
         // Tocar «Inicio» estando en Inicio: baja de la portada, o vuelve a ella.
         var served by remember { mutableIntStateOf(again) }
         LaunchedEffect(again) { if (again != served) { served = again; if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40) below() else toCover() } }
         // A medio camino, la portada decide: vuelve entera o deja paso.
-        LaunchedEffect(list, coverPx) {
+        LaunchedEffect(list, coverPx, headPx) {
             // El desplazamiento va en su propia corrutina: si no, su propio movimiento lo cancelaría y volvería a empezar sin fin.
             snapshotFlow { list.isScrollInProgress }.collect { moving ->
                 if (!moving && list.firstVisibleItemIndex == 0) {
@@ -99,14 +99,15 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             }
         }
 
-        if (headBlue) Box(Modifier.fillMaxSize().light())
+        if (headBlue) Box(Modifier.fillMaxSize().light { coverPx - gone() + 72.dp.toPx() })
         LazyColumn(
             Modifier.fillMaxSize().drawBehind {
                 val y = coverPx - gone()
-                if (y < size.height) {
+                // Ya abajo, el fondo es el de la app: no se pinta dos veces.
+                if (y > 0f && y < size.height) {
                     val fade = 72.dp.toPx()
-                    if (y > 0f) drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), y, y + fade), Offset(0f, y), Size(size.width, fade))
-                    val y1 = if (y > 0f) y + fade else 0f
+                    drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), y, y + fade), Offset(0f, y), Size(size.width, fade))
+                    val y1 = y + fade
                     if (y1 < size.height) drawRect(p.bg, Offset(0f, y1), Size(size.width, size.height - y1))
                 }
             },

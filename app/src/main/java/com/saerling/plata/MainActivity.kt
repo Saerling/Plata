@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -124,6 +125,8 @@ class MainActivity : ComponentActivity() {
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         setContent {
             val s by repo.state.collectAsStateWithLifecycle()
+            // Plata pinta toda la pantalla: el fondo de la ventana solo sirve para abrir, después sería pintar dos veces cada cuadro.
+            LaunchedEffect(Unit) { withFrameNanos {}; window.setBackgroundDrawable(null) }
             PlataTheme(s.settings.theme) {
                 LaunchedEffect(s.settings.lock) {
                     if (s.settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

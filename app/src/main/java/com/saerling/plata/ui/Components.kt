@@ -110,7 +110,8 @@ fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)?
     val p = P
     val base = if (onClick != null) modifier.press(onClick) else modifier
     val shape = RoundedCornerShape(20.dp)
-    Box(base.clip(shape).background(p.surface).then(if (p.dark) Modifier else Modifier.border(1.dp, p.line, shape)).padding(pad)) { content() }
+    // Recortar cuesta en cada cuadro: solo donde las filas llegan al borde.
+    Box((if (pad == 0.dp) base.clip(shape).background(p.surface) else base.background(p.surface, shape)).then(if (p.dark) Modifier else Modifier.border(1.dp, p.line, shape)).padding(pad)) { content() }
 }
 
 @Composable

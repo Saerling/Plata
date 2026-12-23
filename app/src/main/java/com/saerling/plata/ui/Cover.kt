@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -70,10 +71,10 @@ private var drift = 0f
 
 /**
  * La luz con grano de Plata: una imagen de 4 KB calculada de antemano, no un efecto que corre.
- * Al abrir se desliza unos segundos y se queda quieta: después no gasta nada.
+ * Al abrir se desliza unos segundos y se queda quieta: después no gasta nada. [bottom] es hasta dónde se ve: lo tapado no se pinta.
  */
 @Composable
-fun Modifier.light(moving: Boolean = true): Modifier {
+fun Modifier.light(moving: Boolean = true, bottom: Density.() -> Float = { Float.MAX_VALUE }): Modifier {
     val img = ImageBitmap.imageResource(R.drawable.luz)
     val t = remember { Animatable(if (moving && !quieto()) drift else 1f) }
     LaunchedEffect(Unit) { if (t.value < 1f) t.animateTo(1f, tween((7000 * (1f - drift)).toInt(), easing = Smooth)) { drift = value } }
@@ -81,7 +82,7 @@ fun Modifier.light(moving: Boolean = true): Modifier {
     return drawBehind {
         val k = max(size.width / img.width, size.height / img.height) * (1f + 0.22f * (1f - t.value))
         val w = img.width * k; val h = img.height * k
-        clipRect {
+        clipRect(bottom = min(size.height, bottom()).coerceAtLeast(0f)) {
             drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((size.width - w) * (0.5f + 0.5f * t.value)).toInt(), ((size.height - h) * 0.5f).toInt()),
                 IntSize(w.toInt() + 1, h.toInt() + 1), filterQuality = FilterQuality.Low)
             drawRect(g)
