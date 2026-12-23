@@ -69,7 +69,7 @@ import com.saerling.plata.ui.Notice
 import com.saerling.plata.ui.Overlay
 import com.saerling.plata.ui.PillButton
 import com.saerling.plata.ui.PlataTheme
-import com.saerling.plata.ui.fondo
+import com.saerling.plata.ui.Fondo
 import com.saerling.plata.ui.luzCalma
 import com.saerling.plata.ui.luzCorre
 import java.io.File
@@ -134,7 +134,8 @@ class MainActivity : ComponentActivity() {
                 if (s.settings.lock && !unlocked) {
                     remember { luzCalma = 0f }
                     LaunchedEffect(Unit) { luzCorre() }
-                    Box(Modifier.fillMaxSize().fondo()) {
+                    Box(Modifier.fillMaxSize()) {
+                        Fondo()
                         Cover(null, null, 0L, false)
                         PillButton("Desbloquear", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp), primary = false) { authenticate() }
                     }

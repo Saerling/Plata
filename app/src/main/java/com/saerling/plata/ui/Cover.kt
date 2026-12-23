@@ -133,11 +133,14 @@ fun rememberLuz(luz: Luz = P.luz): LuzPaint {
     return remember(luz, img) { LuzPaint(img, luz) }
 }
 
-/** El fondo de toda la app. */
+/**
+ * El fondo de toda la app. Va en su propia capa y sin nada adentro: una vez quieta la luz, el teléfono la guarda ya pintada
+ * y al deslizar solo la copia, en vez de escalar, teñir y poner el grano en cada cuadro.
+ */
 @Composable
-fun Modifier.fondo(): Modifier {
+fun Fondo() {
     val l = rememberLuz()
-    return drawBehind { luzAlto = size.height; l.draw(this, size.width, size.height) }
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind { luzAlto = size.height; l.draw(this, size.width, size.height) })
 }
 
 /** La luz del ícono: siempre azul y quieta. */

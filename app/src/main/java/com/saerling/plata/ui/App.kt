@@ -139,7 +139,8 @@ fun App(s: Snapshot, a: Actions, initialTab: Tab = Tab.HOME, overlay: Overlay? =
         remember { luzCalma = calma }
         LaunchedEffect(calma) { if (quieto()) luzCalma = calma else Animatable(luzCalma).animateTo(calma, tween(420)) { luzCalma = value } }
         LaunchedEffect(Unit) { luzCorre() }
-        Box(Modifier.fillMaxSize().fondo().trackTouch()) {
+        Box(Modifier.fillMaxSize().trackTouch()) {
+            Fondo()
             // Mientras carga se ve la misma portada, sin cifras: nada de «$0» por un instante.
             if (!s.loaded) { Cover(null, null, 0L, false); return@Box }
             if (!s.settings.onboarded) { Onboarding(a); NoticePill(Modifier.align(Alignment.BottomCenter), 96.dp); return@Box }
