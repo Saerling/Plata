@@ -2,7 +2,7 @@ name: Medir consumo
 on:
   workflow_dispatch:
     inputs:
-      versiones: { description: "Versiones a comparar; «main» compila lo que hay sin publicar", required: true, default: "v0.1.22" }
+      versiones: { description: "Versiones a comparar; «main» compila lo que hay sin publicar", required: true, default: "v0.1.33 main" }
 permissions: { contents: write }
 env: { ANDROID_AVD_HOME: /home/runner/.android/avd }
 jobs:
