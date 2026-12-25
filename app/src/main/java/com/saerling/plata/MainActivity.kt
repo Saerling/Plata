@@ -163,8 +163,8 @@ class MainActivity : ComponentActivity() {
         access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         // Solo si Android soltó el lector (pasa tras actualizar la app).
         readerStuck = false
+        BankListener.heal(this)
         if (access && !BankListener.connected) {
-            BankListener.heal(this)
             // El aviso en pantalla espera a que termine el intento de reconectar.
             window.decorView.removeCallbacks(checkReader)
             window.decorView.postDelayed(checkReader, 6_000)
@@ -186,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        window.decorView.removeCallbacks(checkReader)
         Updater.onReady = null
     }
 

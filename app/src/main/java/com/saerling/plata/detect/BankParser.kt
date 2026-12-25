@@ -84,26 +84,32 @@ object BankParser {
     /** Códigos de verificación, alertas de seguridad, rechazos y publicidad: nunca son movimientos. */
     private val ignore = Regex(
         "(c[oó]digo (de )?(seguridad|verificaci[oó]n|acceso|confirmaci[oó]n)|\\b\\d{4,8}\\b.{0,15}\\b(es (tu|su)|para (tu|su|la|el))\\b|(tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
-            "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|inscri|actualiza tus datos|oferta|pre-?aprobad|gana |sorteo|promo)",
+            "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|actualiza tus datos|pre-?aprobad|sorteo|" +
+            "(?:transferencia|env[ií]o|compra|transacci[oó]n)[^.]{0,60}(?:devuelt|fue cancelad))",
         RegexOption.IGNORE_CASE,
     )
 
+    /** Palabras de publicidad: solo descartan si el aviso no cuenta algo que ya hiciste o recibiste. */
+    private val ads = Regex("(inscri|oferta|\\bgana\\b|\\bpromo(?:ci[oó]n|ciones|s)?\\b)", RegexOption.IGNORE_CASE)
+    private val done = Regex("(recibiste|pagaste|compraste|enviaste|transferiste)", RegexOption.IGNORE_CASE)
+
     private val income = Regex(
         "(recibiste|te enviaron|te envi[oó]|te lleg(?:[oó]|aron)|recibid[oa]|te transfirieron|te consignaron|consignaci[oó]n|abono|abonamos|" +
-            "te ha(?:n)? (?:enviado|transferido|consignado|pagado|llegado)|(?:envi[oó]|transfiri[oó])\\b.{0,40}\\ba tu (?:llave|cuenta|nequi|daviplata)|" +
+            "te ha(?:n)? (?:enviado|transferido|consignado|pagado|llegado)|(?:envió|transfirió) .{0,40}a tu (?:llave|cuenta|nequi|daviplata)|" +
+            "te transfiri[oó]|lleg[oó] (?:plata|dinero)|te (?:hizo|hicieron) una transferencia|" +
             "dep[oó]sito|n[oó]mina|reembolso|devoluci[oó]n|reversi[oó]n|ingres[oó] a tu|te pagaron|recibio|recibi[oó] un pago)",
         RegexOption.IGNORE_CASE,
     )
     private val transfer = Regex("(transferiste|enviaste|le enviaste|giro|transferencia a|bolsillo|colch[oó]n|\\bmeta\\b)", RegexOption.IGNORE_CASE)
     private val payCard = Regex("abono a (tu|su) (tarjeta|cr[eé]dito|obligaci)|pago (a|de) (tu|su) tarjeta", RegexOption.IGNORE_CASE)
-    private val spentWords = Regex("(pagaste|compraste|enviaste|transferiste|pasaste)", RegexOption.IGNORE_CASE)
+    private val spentWords = Regex("(pagaste|compraste|enviaste|transferiste|pasaste|realizaste|hiciste)", RegexOption.IGNORE_CASE)
     private val usd = Regex("(US[$]|USD|U[$]S|d[oó]lares)", RegexOption.IGNORE_CASE)
     private val creditRx = Regex("t\\.? ?cr[eé]d|tarjeta de cr[eé]dito|\\bTC\\b", RegexOption.IGNORE_CASE)
     private val debitRx = Regex("t\\.? ?deb|tarjeta d[eé]bito|\\bTD\\b", RegexOption.IGNORE_CASE)
     private val spaces = Regex("\\s+")
     private val expense = Regex(
         "(compraste|compra |compra\\b|pagaste|pasaste|realizaste|transacci[oó]n|aprobad|pago |pago\\b|retir|avance|d[eé]bito|debitamos|cobro|cobramos|" +
-            "transferencia (?:exitosa|realizada|enviada)|env[ií]o (?:exitoso|realizado|de (?:\\$|plata|dinero))|" +
+            "transferencia (?:exitosa|realizada|enviada)|env[ií]o (?:exitoso|realizado)|" +
             "recargaste|recarga|transferiste|enviaste|le enviaste|se descont|cargo|usaste)",
         RegexOption.IGNORE_CASE,
     )
@@ -143,6 +149,7 @@ object BankParser {
         val text = listOfNotNull(title, body).joinToString(" · ").replace('\n', ' ').trim()
         if (!looksLikeMoney(text)) return null
         if (ignore.containsMatchIn(text)) return null
+        if (ads.containsMatchIn(text) && !done.containsMatchIn(text)) return null
         val bank = bankFor(pkg, appLabel, text) ?: return null
         val am = amountRx.find(text) ?: return null
         val amount = parseAmount(am.groupValues[1].ifEmpty { am.groupValues[2] }) ?: return null

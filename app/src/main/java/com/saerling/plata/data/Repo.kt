@@ -227,13 +227,12 @@ class Repo(private val ctx: Context) {
     fun importCsv(list: List<Tx>) = write { db.insertMany(newOnly(list, day = true)) }
 
     /** Llega desde el lector de notificaciones. Devuelve el movimiento guardado, o null si era repetido. */
-    fun onDetected(d: Detected): Tx? = runBlocking(one) {
+    fun onDetected(d: Detected, at: Long = System.currentTimeMillis()): Tx? = runBlocking(one) {
         if (!_state.value.loaded) { applyRecurring(); reload() }
         val snap = _state.value
-        val now = System.currentTimeMillis()
         // El mismo pago suele avisar dos veces (app del banco + SMS del mismo banco): se toma una sola.
-        val dup = snap.txs.asSequence().takeWhile { it.ts > now - 15 * 60_000 }
-            .any { it.source == Source.NOTIF && it.amount == d.amount && it.kind == d.kind && it.account == d.bank }
+        val dup = snap.txs.asSequence().takeWhile { it.ts > at - 15 * 60_000 }
+            .any { it.ts < at + 15 * 60_000 && it.source == Source.NOTIF && it.amount == d.amount && it.kind == d.kind && it.account == d.bank }
         if (dup) return@runBlocking null
         val inc = snap.cats.filter { it.kind == Kind.INCOME }.map { it.name }.toSet()
         val cat = when {
@@ -242,7 +241,7 @@ class Repo(private val ctx: Context) {
                 if (d.kind == Kind.EXPENSE && it == "Otros" && d.amount <= snap.settings.antLimit) "Gasto hormiga" else it
             }
         }
-        val t = Tx(amount = d.amount, kind = d.kind, category = cat, merchant = d.merchant, ts = now, source = Source.NOTIF,
+        val t = Tx(amount = d.amount, kind = d.kind, category = cat, merchant = d.merchant, ts = at, source = Source.NOTIF,
             account = d.bank, method = d.method, pending = !snap.settings.autoConfirm || d.method == "USD",
             note = if (d.method == "USD") "Monto en dólares: revísalo" else "", raw = d.raw)
         val id = db.upsertTx(t)

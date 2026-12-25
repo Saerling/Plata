@@ -52,8 +52,12 @@ time.sleep(3)
 paso("Cerrada a la fuerza por el teléfono", "33.000")
 abrir()
 b = paso("Después de volver a abrirla", "44.000")
+ok_perm = CMP.split("/")[1].split(".")[-1] in adb("shell", "settings", "get", "secure", "enabled_notification_listeners")
+apagado = "disabledComponents:" in (p := adb("shell", "dumpsys", "package", PKG)) and "BankListener" in p.split("disabledComponents:")[1][:300]
+res.append(f"permiso conservado: {'sí' if ok_perm else 'NO'} · componente apagado: {'SÍ' if apagado else 'no'}")
+print(res[-1])
 open("lector.txt", "w").write("\n".join(res) + "\n")
-if not (a and b):
+if not (a and b and ok_perm) or apagado:
     print(adb("shell", "dumpsys", "notification")[-6000:])
     print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "NotificationListeners:*", "ManagedServices:*")[-6000:])
     sys.exit(1)

@@ -47,6 +47,13 @@ class ParserTest {
         assertEquals(Kind.INCOME, k("Te ha llegado plata: $8.000"))
         assertEquals(Kind.EXPENSE, k("Transferencia exitosa por $30.000 a MARIA GOMEZ"))
         assertEquals(Kind.EXPENSE, k("Envío exitoso de $12.000"))
+        assertEquals(Kind.EXPENSE, k("Realizaste un envio de $50.000 a tu cuenta Nequi"))
+        assertEquals(Kind.INCOME, k("Te hicieron una transferencia exitosa por $50.000"))
+        assertEquals(Kind.INCOME, k("JUAN te transfirió $20.000"))
+        assertEquals(Kind.INCOME, k("Recibiste $20.000 de ANA. Inscribe tu llave"))
+        assertEquals(Kind.EXPENSE, k("Compraste $15.000 en PROMOTORA ANDINA"))
+        assertEquals(null, k("Envío de dinero sin costo hasta $500.000"))
+        assertEquals(null, k("Tu transferencia enviada por $50.000 fue devuelta"))
     }
 
     @Test fun ignoraCodigos() {

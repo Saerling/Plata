@@ -14,6 +14,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.saerling.plata.PlataApp
@@ -41,25 +42,38 @@ class BankListener : NotificationListenerService() {
 
         fun granted(ctx: Context) = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
 
+        private var lastTry = -60_000L
+
         /**
          * Vuelve a conectar el lector si Android lo soltó (tras actualizar, o si el teléfono cerró Plata).
-         * Pedirlo no siempre basta: si a los 3 s sigue suelto, apagar y encender el componente obliga a Android a enlazarlo.
+         * Primero se pide por las buenas; si a los 3 s sigue suelto, apagar y encender el componente obliga a Android a enlazarlo.
          */
         fun heal(ctx: Context) {
             val app = ctx.applicationContext
-            if (connected || !granted(app)) return
             val cn = ComponentName(app, BankListener::class.java)
-            val pm = app.packageManager
-            fun set(state: Int) = pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
-            // Por si un intento anterior quedó a medias con el componente apagado.
-            if (pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) }
+            // Lo primero, siempre: si un intento anterior quedó a medias, el componente apagado ni sale en los ajustes.
+            enable(app, cn)
+            if (connected || !granted(app) || SystemClock.elapsedRealtime() - lastTry < 60_000) return
+            lastTry = SystemClock.elapsedRealtime()
+            runCatching { if (Build.VERSION.SDK_INT >= 34) requestUnbind(cn) }
             runCatching { requestRebind(cn) }
             Handler(Looper.getMainLooper()).postDelayed({
                 if (connected || !granted(app)) return@postDelayed
-                runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
-                runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) }
+                runCatching { app.packageManager.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }
+                enable(app, cn)
                 runCatching { requestRebind(cn) }
             }, 3_000)
+        }
+
+        private fun enable(app: Context, cn: ComponentName) {
+            val pm = app.packageManager
+            repeat(3) {
+                val ok = runCatching {
+                    if (pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                        pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
+                }.isSuccess
+                if (ok) return
+            }
         }
 
         /** El último aviso con plata que llegó: qué app, a qué hora y qué pasó con él. Nunca se guarda su texto. */
@@ -71,7 +85,7 @@ class BankListener : NotificationListenerService() {
     }
 
     private fun note(app: String, result: String) =
-        getSharedPreferences("lector", Context.MODE_PRIVATE).edit().putLong("t", System.currentTimeMillis()).putString("app", app).putString("r", result).apply()
+        marks().edit().putLong("t", System.currentTimeMillis()).putString("app", app).putString("r", result).apply()
 
     override fun onListenerDisconnected() {
         connected = false
@@ -82,7 +96,18 @@ class BankListener : NotificationListenerService() {
     override fun onListenerConnected() {
         connected = true
         worker.execute { runCatching { PlataApp.instance.repo.refreshRecurring() } }
+        // Lo que llegó mientras el lector estaba suelto y sigue en la barra también se anota.
+        runCatching {
+            val since = marks().getLong("hasta", 0)
+            if (since == 0L) marks().edit().putLong("hasta", System.currentTimeMillis()).apply()
+            else {
+                val from = maxOf(since, System.currentTimeMillis() - 24 * 60 * 60_000L)
+                activeNotifications?.filter { it.postTime > from }?.sortedBy { it.postTime }?.forEach(::onNotificationPosted)
+            }
+        }
     }
+
+    private fun marks() = getSharedPreferences("lector", Context.MODE_PRIVATE)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
@@ -92,7 +117,12 @@ class BankListener : NotificationListenerService() {
         val ex = n.extras ?: return
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)
         val body = lastMessage(ex) ?: ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT) ?: return
-        if (!BankParser.looksLikeMoney(body) && title?.let(BankParser::looksLikeMoney) != true) return
+        if (!BankParser.looksLikeMoney(body) && title?.let(BankParser::looksLikeMoney) != true) {
+            // Para saber si el banco sí avisa pero sin cifra a la vista.
+            BankParser.bankPackages[pkg]?.let { note(it, "llegó sin un monto que pueda leer") }
+            return
+        }
+        val at = sbn.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
         val info = appInfo(ex)
         worker.execute {
             // Solo se ignora la misma notificación re-publicada en los últimos 2 minutos.
@@ -115,10 +145,14 @@ class BankListener : NotificationListenerService() {
                     if (pkg !in BankParser.smsPackages || BankParser.bankFor(pkg, label, "$title $body") != null) note(app, "no era un movimiento o no lo entendí")
                     return@runCatching
                 }
-                val t = repo.onDetected(d)
+                val t = repo.onDetected(d, at)
+                if (at > marks().getLong("hasta", 0)) marks().edit().putLong("hasta", at).apply()
                 note(app, if (t == null) "repetido, ya estaba" else "anotado")
                 if (t != null && repo.settings().notifyDetections) Notifier.detected(this, t, repo.settings().hideAmounts, repo.capNotice(t))
-            }.onFailure { note(app, "falló al leerlo (${it.javaClass.simpleName})") }
+            }.onFailure {
+                synchronized(seen) { seen.remove(key) }
+                note(app, "falló al leerlo (${it.javaClass.simpleName})")
+            }
         }
     }
 

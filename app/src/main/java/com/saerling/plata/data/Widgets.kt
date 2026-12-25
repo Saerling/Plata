@@ -16,6 +16,8 @@ class SafeWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         val repo = PlataApp.instance.repo
         repo.load()
+        // Cada 6 horas, de paso: si el lector quedó suelto, se vuelve a conectar.
+        runCatching { com.saerling.plata.sys.BankListener.heal(ctx) }
         Widgets.paint(ctx, mgr, ids, repo.state.value)
     }
 }
