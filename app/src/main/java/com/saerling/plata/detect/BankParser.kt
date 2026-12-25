@@ -85,7 +85,7 @@ object BankParser {
     private val ignore = Regex(
         "(c[oó]digo (de )?(seguridad|verificaci[oó]n|acceso|confirmaci[oó]n)|\\b\\d{4,8}\\b.{0,15}\\b(es (tu|su)|para (tu|su|la|el))\\b|(tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
             "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|actualiza tus datos|pre-?aprobad|sorteo|" +
-            "(?:transferencia|env[ií]o|compra|transacci[oó]n)[^.]{0,60}(?:devuelt|fue cancelad))",
+            "(?:transferencia|env[ií]o|compra|transacci[oó]n).{0,60}(?:devuelt|fue cancelad))",
         RegexOption.IGNORE_CASE,
     )
 

@@ -27,6 +27,12 @@ def paso(nombre, valor):
             break
     res.append(f"{nombre}: {'ANOTADO' if ok else 'NO anotado'} (enlazado: {'sí' if enlazado() else 'no'})")
     print(res[-1], flush=True)
+    d = "/data/data/com.saerling.plata"
+    print("  lector.xml:", adb("shell", "cat", d + "/shared_prefs/lector.xml").strip()[-400:])
+    print("  movimientos:", adb("shell", f"sqlite3 {d}/databases/plata.db 'select amount,ts,account,pending from tx'").strip())
+    n = adb("shell", "dumpsys", "notification", "--noredact")
+    print("  avisos:", [l.strip()[:200] for l in n.splitlines() if "android.text=" in l or "android.title=" in l or "android.messages=" in l][:12])
+    print("  errores:", adb("logcat", "-d", "-s", "AndroidRuntime:E")[-1500:], flush=True)
     return ok
 
 def inicio():
@@ -39,6 +45,8 @@ def abrir():
     inicio()
 
 vieja, nueva = sys.argv[1], sys.argv[2]
+adb("root")
+time.sleep(5)
 print(adb("install", vieja, t=300))
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
 adb("shell", "cmd", "notification", "allow_listener", CMP)
