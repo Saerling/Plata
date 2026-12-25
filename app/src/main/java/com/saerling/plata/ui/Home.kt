@@ -65,6 +65,7 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
     val recent = remember(s.txs) { s.txs.asSequence().filter { !it.pending }.take(40).groupBy { Dates.startOfDay(it.ts) }.toList() }
     val pending = s.pending
     val access = a.notificationAccess()
+    val down = a.readerDown()
     val list = rememberLazyListState(if (startBelow) 1 else 0)
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -113,12 +114,13 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
                     val waiting = when {
                         pending.isNotEmpty() -> if (pending.size == 1) "1 movimiento por confirmar" else "${pending.size} movimientos por confirmar"
                         !access -> "Activa la detección automática"
+                        down -> "El lector de pagos está desconectado"
                         update != null -> "Hay una versión nueva"
                         else -> null
                     }
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp + nav).clip(CircleShape).then(if (waiting != null) Modifier.background(p.bg.copy(alpha = 0.5f)) else Modifier)
-                            .clickable(role = Role.Button, onClickLabel = "Ver lo que sigue") { scope.launch { if (waiting != null && list.layoutInfo.totalItemsCount > 1) { list.animateScrollToItem(2 + (if (pending.isEmpty()) 0 else (if (update != null) 1 else 0) + (if (!access) 1 else 0)), -headPx.toInt()) } else below() } }
+                            .clickable(role = Role.Button, onClickLabel = "Ver lo que sigue") { scope.launch { if (waiting != null && list.layoutInfo.totalItemsCount > 1) { list.animateScrollToItem(2 + (if (pending.isEmpty()) 0 else (if (update != null) 1 else 0) + (if (!access || down) 1 else 0)), -headPx.toInt()) } else below() } }
                             .height(44.dp).padding(start = if (waiting != null) 16.dp else 12.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -142,6 +144,9 @@ fun Home(s: Snapshot, a: Actions, now: Long, again: Int, startBelow: Boolean, on
             }
             if (!access) item(key = "access") {
                 Notify(Ico.Bell, "Activa la detección automática", "Plata lee el aviso del banco cuando pagas y anota el gasto. Todo se queda en tu teléfono.") { a.openNotificationAccess() }
+            }
+            if (down) item(key = "down") {
+                Notify(Ico.Bell, "El lector de pagos está desconectado", "No se están anotando tus pagos. Toca, apaga Plata en el acceso a notificaciones y vuelve a encenderla.") { a.openNotificationAccess() }
             }
             if (pending.isNotEmpty()) {
                 item(key = "pend-h") { Box(Modifier.padding(horizontal = 16.dp)) { SectionTitle("Por confirmar · ${pending.size}", if (pending.size > 1) "Agregar todos" else null) { a.confirmAll() } } }

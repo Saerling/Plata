@@ -78,6 +78,12 @@
 
         <receiver android:name=".sys.ActionReceiver" android:exported="false" />
 
+        <receiver android:name=".sys.Actualizada" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name=".data.SafeWidget" android:exported="false" android:label="Seguro para gastar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

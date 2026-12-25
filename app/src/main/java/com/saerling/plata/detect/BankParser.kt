@@ -90,6 +90,7 @@ object BankParser {
 
     private val income = Regex(
         "(recibiste|te enviaron|te envi[oó]|te lleg(?:[oó]|aron)|recibid[oa]|te transfirieron|te consignaron|consignaci[oó]n|abono|abonamos|" +
+            "te ha(?:n)? (?:enviado|transferido|consignado|pagado|llegado)|(?:envi[oó]|transfiri[oó])\\b.{0,40}\\ba tu (?:llave|cuenta|nequi|daviplata)|" +
             "dep[oó]sito|n[oó]mina|reembolso|devoluci[oó]n|reversi[oó]n|ingres[oó] a tu|te pagaron|recibio|recibi[oó] un pago)",
         RegexOption.IGNORE_CASE,
     )
@@ -102,6 +103,7 @@ object BankParser {
     private val spaces = Regex("\\s+")
     private val expense = Regex(
         "(compraste|compra |compra\\b|pagaste|pasaste|realizaste|transacci[oó]n|aprobad|pago |pago\\b|retir|avance|d[eé]bito|debitamos|cobro|cobramos|" +
+            "transferencia (?:exitosa|realizada|enviada)|env[ií]o (?:exitoso|realizado|de (?:\\$|plata|dinero))|" +
             "recargaste|recarga|transferiste|enviaste|le enviaste|se descont|cargo|usaste)",
         RegexOption.IGNORE_CASE,
     )

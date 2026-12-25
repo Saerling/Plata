@@ -87,6 +87,11 @@ interface Actions {
     fun importFile() {}
     fun openNotificationAccess() {}
     fun notificationAccess(): Boolean = true
+    /** Hay permiso, pero Android no tiene el lector conectado. */
+    fun readerDown(): Boolean = false
+    /** El último aviso con plata que llegó al lector: hora, app y qué pasó. */
+    fun readerLast(): Triple<Long, String, String>? = null
+    fun openBattery() {}
     fun requestPostNotifications() {}
     fun wipe() {}
     fun addFund(amount: Long, note: String) {}

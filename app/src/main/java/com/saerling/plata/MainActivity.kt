@@ -84,6 +84,9 @@ class MainActivity : ComponentActivity() {
     private val repo: Repo by lazy { (application as PlataApp).repo }
     private var overlay by mutableStateOf<Overlay?>(null)
     private var access by mutableStateOf(false)
+    private var readerStuck by mutableStateOf(false)
+    private var lastSeen by mutableStateOf<Triple<Long, String, String>?>(null)
+    private val checkReader = Runnable { readerStuck = true }
     private var unlocked by mutableStateOf(false)
     private var update by mutableStateOf(Updater.found)
     private var pendingTx by mutableLongStateOf(0L)
@@ -159,7 +162,14 @@ class MainActivity : ComponentActivity() {
         now = System.currentTimeMillis()
         access = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         // Solo si Android soltó el lector (pasa tras actualizar la app).
-        if (access && !BankListener.connected) runCatching { android.service.notification.NotificationListenerService.requestRebind(ComponentName(this, BankListener::class.java)) }
+        readerStuck = false
+        if (access && !BankListener.connected) {
+            BankListener.heal(this)
+            // El aviso en pantalla espera a que termine el intento de reconectar.
+            window.decorView.removeCallbacks(checkReader)
+            window.decorView.postDelayed(checkReader, 6_000)
+        }
+        lastSeen = BankListener.lastSeen(this)
         if (away != 0L && SystemClock.elapsedRealtime() - away > 3 * 60_000) unlocked = false
         away = 0L
         // Si acabas de cancelar, se queda el botón «Desbloquear» en vez de volver a preguntar sin parar.
@@ -344,6 +354,11 @@ class MainActivity : ComponentActivity() {
                 .onFailure { runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
         }
         override fun notificationAccess(): Boolean = access
+        override fun readerDown(): Boolean = access && readerStuck && !BankListener.connected
+        override fun readerLast(): Triple<Long, String, String>? = lastSeen
+        override fun openBattery() {
+            runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))) }
+        }
         override fun requestPostNotifications() { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
         override fun addFund(amount: Long, note: String) { repo.addFund(amount, note); toast(if (amount > 0) "Apartado al fondo" else "Retirado del fondo") }
         override fun deleteFund(id: Long) { repo.deleteFund(id) }

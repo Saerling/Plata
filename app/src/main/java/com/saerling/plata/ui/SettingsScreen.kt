@@ -61,6 +61,14 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
     var ask by remember { mutableStateOf<Ask?>(null) }
     var name by remember(st.name) { mutableStateOf(st.name) }
     val access = a.notificationAccess()
+    val down = a.readerDown()
+    val last = a.readerLast()
+    val reader = when {
+        !access -> "Desactivado. Toca para darle permiso a Plata en Android."
+        down -> "Desconectado. Toca, apágalo y vuelve a encenderlo."
+        last == null -> "Activo. Todavía no le ha llegado ningún aviso con plata."
+        else -> "Activo. Último aviso: ${last.second}, ${java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale("es", "CO")).format(java.util.Date(last.first))}: ${last.third}."
+    }
     // El nombre se guarda al salir por cualquier camino: la flecha, el gesto de atrás o cerrar.
     val latest by rememberUpdatedState(name)
     DisposableEffect(Unit) { onDispose { val n = latest.trim(); a.settings { if (it.name == n) it else it.copy(name = n) } } }
@@ -89,7 +97,8 @@ fun SettingsScreen(s: Snapshot, a: Actions, update: Release? = null, close: () -
                 }
             }
             group("Detección automática", "Bancolombia, Nequi, Daviplata, Davivienda, Nu, BBVA, Banco de Bogotá, Occidente, Popular, AV Villas, Colpatria, Itaú, Falabella, Lulo, RappiPay, Movii, dale!, Caja Social, Bre-B, y los SMS de tu banco.",
-                { Item(Ico.Bell, "Leer avisos de bancos", if (access) "Activo. Solo se leen avisos con montos de bancos y billeteras." else "Desactivado. Toca para darle permiso a Plata en Android.") { a.openNotificationAccess() } },
+                { Item(Ico.Bell, "Leer avisos de bancos", reader) { a.openNotificationAccess() } },
+                { Item(Ico.Zap, "Que el teléfono no lo duerma", "En Samsung: Batería, elige «Sin restricciones».") { a.openBattery() } },
                 { ToggleRow("Registrar sin preguntar", "Si está apagado, cada pago llega como «por confirmar».", st.autoConfirm, Ico.Zap) { v -> a.settings { it.copy(autoConfirm = v) } } },
                 { ToggleRow("Avisarme cada movimiento", "Notificación con botones Agregar e Ignorar.", st.notifyDetections, Ico.Check) { v -> a.settings { it.copy(notifyDetections = v) }; if (v) a.requestPostNotifications() } },
                 { ToggleRow("Buscar en cualquier app", "Para bancos que no reconozca. Consume un poco más.", st.anyApp, Ico.Layers) { v -> a.settings { it.copy(anyApp = v) } } },

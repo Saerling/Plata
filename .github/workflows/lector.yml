@@ -1,0 +1,58 @@
+name: Probar lector
+on:
+  push:
+    branches: [main]
+    paths: ["app/src/main/java/com/saerling/plata/sys/**", "app/src/main/java/com/saerling/plata/detect/**", "app/src/main/AndroidManifest.xml", ".github/workflows/lector.yml", ".github/scripts/lector.py"]
+  workflow_dispatch:
+permissions: { contents: write }
+env: { ANDROID_AVD_HOME: /home/runner/.android/avd }
+jobs:
+  lector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Compilar y bajar la versión anterior
+        env: { KS: "${{ secrets.PLATA_KEYSTORE }}", PLATA_KEYSTORE_PASSWORD: "${{ secrets.PLATA_KEYSTORE_PASSWORD }}", PLATA_KEYSTORE_FILE: "${{ runner.temp }}/plata.p12", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          echo "$KS" | base64 -d > "$PLATA_KEYSTORE_FILE"
+          GITHUB_RUN_NUMBER=9000 gradle :app:assembleRelease --no-daemon -q
+          mv app/build/outputs/apk/release/app-release.apk Plata-main.apk
+          rm -f "$PLATA_KEYSTORE_FILE"
+          gh release download v0.1.39 -p '*.apk' -O Plata-anterior.apk
+      - name: Permitir KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulador
+        run: |
+          mkdir -p $ANDROID_AVD_HOME
+          T=$ANDROID_HOME/cmdline-tools/latest/bin
+          $T/sdkmanager --install "platform-tools" "emulator" "system-images;android-34;default;x86_64" < /dev/null
+          echo no | $T/avdmanager create avd -n plata -k "system-images;android-34;default;x86_64" -d pixel_6
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\n' >> $ANDROID_AVD_HOME/plata.avd/config.ini
+          nohup $ANDROID_HOME/emulator/emulator -avd plata -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > emulador.log 2>&1 &
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb shell cmd locale set-app-locales com.saerling.plata --locales es-CO || true
+          adb shell service call alarm 3 s16 America/Bogota || true
+          sleep 20
+      - name: Notificaciones de banco simuladas
+        run: |
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          python3 .github/scripts/lector.py Plata-anterior.apk Plata-main.apk | tee salida.txt; exit ${PIPESTATUS[0]}
+      - name: Publicar en la rama «lector»
+        if: always()
+        run: |
+          mkdir -p lector && cp salida.txt lector.txt lector/ 2>/dev/null || true
+          cd lector && git init -q -b lector
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Prueba del lector" || exit 0
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:lector

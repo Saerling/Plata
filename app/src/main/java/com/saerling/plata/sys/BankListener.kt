@@ -1,6 +1,15 @@
 package com.saerling.plata.sys
 
 import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationManagerCompat
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
@@ -25,9 +34,50 @@ class BankListener : NotificationListenerService() {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, Long>?) = size > 60
     }
 
-    companion object { @Volatile var connected = false; private set }
+    companion object {
+        /** Estado observable: la pantalla avisa si hay permiso pero Android no tiene el lector conectado. */
+        var connected by mutableStateOf(false)
+            private set
 
-    override fun onListenerDisconnected() { connected = false }
+        fun granted(ctx: Context) = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+        /**
+         * Vuelve a conectar el lector si Android lo soltó (tras actualizar, o si el teléfono cerró Plata).
+         * Pedirlo no siempre basta: si a los 3 s sigue suelto, apagar y encender el componente obliga a Android a enlazarlo.
+         */
+        fun heal(ctx: Context) {
+            val app = ctx.applicationContext
+            if (connected || !granted(app)) return
+            val cn = ComponentName(app, BankListener::class.java)
+            val pm = app.packageManager
+            fun set(state: Int) = pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
+            // Por si un intento anterior quedó a medias con el componente apagado.
+            if (pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) }
+            runCatching { requestRebind(cn) }
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (connected || !granted(app)) return@postDelayed
+                runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+                runCatching { set(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) }
+                runCatching { requestRebind(cn) }
+            }, 3_000)
+        }
+
+        /** El último aviso con plata que llegó: qué app, a qué hora y qué pasó con él. Nunca se guarda su texto. */
+        fun lastSeen(ctx: Context): Triple<Long, String, String>? {
+            val p = ctx.getSharedPreferences("lector", Context.MODE_PRIVATE)
+            val t = p.getLong("t", 0)
+            return if (t == 0L) null else Triple(t, p.getString("app", "") ?: "", p.getString("r", "") ?: "")
+        }
+    }
+
+    private fun note(app: String, result: String) =
+        getSharedPreferences("lector", Context.MODE_PRIVATE).edit().putLong("t", System.currentTimeMillis()).putString("app", app).putString("r", result).apply()
+
+    override fun onListenerDisconnected() {
+        connected = false
+        // Si el permiso sigue puesto, pide que lo vuelvan a enlazar.
+        runCatching { if (granted(this)) requestRebind(ComponentName(this, BankListener::class.java)) }
+    }
 
     override fun onListenerConnected() {
         connected = true
@@ -50,12 +100,25 @@ class BankListener : NotificationListenerService() {
             val now = System.currentTimeMillis()
             synchronized(seen) { val prev = seen.put(key, now); if (prev != null && now - prev < 120_000) return@execute }
             val label = labels[pkg] ?: info?.let { runCatching { it.loadLabel(packageManager).toString() }.getOrNull() }?.also { labels[pkg] = it }
-            val repo = PlataApp.instance.repo
             val known = pkg in BankParser.bankPackages || pkg in BankParser.smsPackages
-            if (!known && !repo.settings().anyApp && !looksBank(label)) return@execute
-            val d = BankParser.parse(pkg, label, title?.toString(), body.toString()) ?: return@execute
-            val t = repo.onDetected(d) ?: return@execute
-            if (repo.settings().notifyDetections) Notifier.detected(this, t, repo.settings().hideAmounts, repo.capNotice(t))
+            val app = label ?: pkg
+            // Un error al leer o guardar no puede tumbar el proceso: Android deja de enlazar un lector que se cae.
+            runCatching {
+                val repo = PlataApp.instance.repo
+                if (!known && !repo.settings().anyApp && !looksBank(label)) {
+                    if (BankParser.bankFor(pkg, label, "$title $body") != null) note(app, "de una app que no reconozco como banco")
+                    return@runCatching
+                }
+                val d = BankParser.parse(pkg, label, title?.toString(), body.toString())
+                if (d == null) {
+                    // De una app de mensajes solo cuenta si habla de un banco.
+                    if (pkg !in BankParser.smsPackages || BankParser.bankFor(pkg, label, "$title $body") != null) note(app, "no era un movimiento o no lo entendí")
+                    return@runCatching
+                }
+                val t = repo.onDetected(d)
+                note(app, if (t == null) "repetido, ya estaba" else "anotado")
+                if (t != null && repo.settings().notifyDetections) Notifier.detected(this, t, repo.settings().hideAmounts, repo.capNotice(t))
+            }.onFailure { note(app, "falló al leerlo (${it.javaClass.simpleName})") }
         }
     }
 
@@ -78,4 +141,16 @@ class BankListener : NotificationListenerService() {
     }
 
     override fun onDestroy() { connected = false; worker.shutdown(); super.onDestroy() }
+}
+
+/** Al instalarse una versión nueva Android a veces no vuelve a enlazar el lector: se pide sin esperar a que abras la app. */
+class Actualizada : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: android.content.Intent) {
+        if (intent.action != android.content.Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val pr = goAsync()
+        val h = Handler(Looper.getMainLooper())
+        // Primero se deja que Android lo enlace solo.
+        h.postDelayed({ runCatching { BankListener.heal(ctx) } }, 2_000)
+        h.postDelayed({ pr.finish() }, 7_000)
+    }
 }

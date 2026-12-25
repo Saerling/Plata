@@ -40,6 +40,15 @@ class ParserTest {
         assertEquals(Kind.EXPENSE, e.kind); assertEquals("D1 Calle 10", e.merchant)
     }
 
+    @Test fun transferenciasDeOtrasFormas() {
+        fun k(t: String) = p("com.nequi.MobileApp", t, "Nequi")?.kind
+        assertEquals(Kind.INCOME, k("Juan Perez te ha enviado $20.000"))
+        assertEquals(Kind.INCOME, k("JUAN PEREZ envió $15.000 a tu llave"))
+        assertEquals(Kind.INCOME, k("Te ha llegado plata: $8.000"))
+        assertEquals(Kind.EXPENSE, k("Transferencia exitosa por $30.000 a MARIA GOMEZ"))
+        assertEquals(Kind.EXPENSE, k("Envío exitoso de $12.000"))
+    }
+
     @Test fun ignoraCodigos() {
         assertNull(p("com.todo1.mobile", "Bancolombia: Tu clave dinamica es 123456. No la compartas. Compra por $10.000"))
         assertNull(p("com.whatsapp", "Te debo $20.000 del almuerzo", "Ana"))
