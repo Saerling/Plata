@@ -84,13 +84,13 @@ object BankParser {
     /** Códigos de verificación, alertas de seguridad, rechazos y publicidad: nunca son movimientos. */
     private val ignore = Regex(
         "(c[oó]digo (de )?(seguridad|verificaci[oó]n|acceso|confirmaci[oó]n)|\\b\\d{4,8}\\b.{0,15}\\b(es (tu|su)|para (tu|su|la|el))\\b|(tu|su|el|la) (c[oó]digo|clave)( de verificaci[oó]n| din[aá]mica| temporal)? (es|para)|no (lo|la) compartas|clave din[aá]mica|\\botp\\b|\\btoken\\b|contrase[nñ]a|" +
-            "rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|actualiza tus datos|pre-?aprobad|sorteo|" +
+            "recibiste (?:una|la|tu) oferta|rechazad|no fue exitos|no exitos|fallid|declinad|intento de|bloquead|actualiza tus datos|pre-?aprobad|sorteo|" +
             "(?:transferencia|env[ií]o|compra|transacci[oó]n).{0,60}(?:devuelt|fue cancelad))",
         RegexOption.IGNORE_CASE,
     )
 
     /** Palabras de publicidad: solo descartan si el aviso no cuenta algo que ya hiciste o recibiste. */
-    private val ads = Regex("(inscri|oferta|\\bgana\\b|\\bpromo(?:ci[oó]n|ciones|s)?\\b)", RegexOption.IGNORE_CASE)
+    private val ads = Regex("(inscri|oferta|\\bgana\\b|\\bpromo(?!tora))", RegexOption.IGNORE_CASE)
     private val done = Regex("(recibiste|pagaste|compraste|enviaste|transferiste)", RegexOption.IGNORE_CASE)
 
     private val income = Regex(
