@@ -31,7 +31,7 @@ def paso(nombre, valor):
     print("  lector.xml:", adb("shell", "cat", d + "/shared_prefs/lector.xml").strip()[-400:])
     print("  movimientos:", adb("shell", f"sqlite3 {d}/databases/plata.db 'select amount,ts,account,pending from tx'").strip())
     n = adb("shell", "dumpsys", "notification", "--noredact")
-    print("  avisos:", [l.strip()[:200] for l in n.splitlines() if "android.text=" in l or "android.title=" in l or "android.messages=" in l][:12])
+    print("  avisos:", [l.strip()[:200] for l in n.splitlines() if "android.text=" in l or "android.bigText=" in l or "android.title=" in l or "android.messages=" in l][:12])
     print("  errores:", adb("logcat", "-d", "-s", "AndroidRuntime:E")[-1500:], flush=True)
     return ok
 

@@ -116,7 +116,7 @@ class BankListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras ?: return
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)
-        val body = lastMessage(ex) ?: ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT) ?: return
+        val body = lastMessage(ex) ?: newest(ex.getCharSequence(Notification.EXTRA_TEXT), ex.getCharSequence(Notification.EXTRA_BIG_TEXT)) ?: return
         if (!BankParser.looksLikeMoney(body) && title?.let(BankParser::looksLikeMoney) != true) {
             // Para saber si el banco sí avisa pero sin cifra a la vista.
             BankParser.bankPackages[pkg]?.let { note(it, "llegó sin un monto que pueda leer") }
@@ -163,6 +163,13 @@ class BankListener : NotificationListenerService() {
         val last = msgs?.lastOrNull() as? Bundle ?: return null
         return last.getCharSequence("text")
     }
+
+    /**
+     * El texto largo suele ser el aviso completo, pero algunas apps de mensajes juntan ahí todos los SMS sin leer:
+     * si el corto aparece después de otra cosa, el corto es el mensaje nuevo (si no, se leería el viejo una y otra vez).
+     */
+    private fun newest(text: CharSequence?, big: CharSequence?): CharSequence? =
+        if (text != null && big != null && BankParser.looksLikeMoney(text) && big.toString().indexOf(text.toString().trim()) > 0) text else big ?: text
 
     /** Android adjunta la ficha de la app a cada notificación: así no hace falta permiso para ver otras apps. */
     private fun appInfo(ex: Bundle): ApplicationInfo? =
