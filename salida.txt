@@ -1,0 +1,55 @@
+Performing Streamed Install
+Success
+
+enlazado antes del SMS: True
+0.1.39 recién instalada: ANOTADO (enlazado: sí)
+  lector.xml: 
+  movimientos: 11000|1798238650893|Bancolombia|1
+  avisos: ['android.title=String (85540)', 'android.text=String (Bancolombia: Compraste $11.000,00 en EXITO LAURELES con tu T.Deb *4321)', 'android.bigText=String (Bancolombia: Compraste $11.000,00 en EXITO LAURELES con tu T.Deb *4321)', 'android.title=String (Movimiento detectado)', 'android.text=String (Pagaste $11.000 · Exito Laureles · Mercado)', 'android.bigText=String (Pagaste $11.000 · Exito Laureles · Mercado)', 'android.title=String (Plata)', 'android.text=String (Nuevo movimiento detectado)', 'android.title=String (Serial console enabled)', 'android.text=String (Performance is impacted. To disable, check bootloader.)', 'android.title=String (Physical keyboards configured)', 'android.text=String (Tap to view keyboards)']
+  errores: 
+Performing Streamed Install
+Success
+
+enlazado antes del SMS: True
+Versión nueva encima, sin abrirla: ANOTADO (enlazado: sí)
+  lector.xml: <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="hasta" value="1798238675138" />
+    <string name="app">Messaging</string>
+    <string name="r">anotado</string>
+    <long name="t" value="1798238675406" />
+</map>
+  movimientos: 11000|1798238650893|Bancolombia|1
+22000|1798238675138|Bancolombia|1
+  avisos: ['android.title=String (85540)', 'android.text=String (Bancolombia: Compraste $22.000,00 en EXITO LAURELES con tu T.Deb *4321)', 'android.bigText=SpannableString (Bancolombia: Compraste $11.000,00 en EXITO LAURELES con tu T.Deb *4321', 'android.title=String (Movimiento detectado)', 'android.text=String (Pagaste $22.000 · Exito Laureles · Mercado)', 'android.bigText=String (Pagaste $22.000 · Exito Laureles · Mercado)', 'android.title=String (Plata)', 'android.text=String (Nuevo movimiento detectado)', 'android.title=String (Serial console enabled)', 'android.text=String (Performance is impacted. To disable, check bootloader.)', 'android.title=String (Physical keyboards configured)', 'android.text=String (Tap to view keyboards)']
+  errores: 
+enlazado antes del SMS: True
+Cerrada a la fuerza por el teléfono: ANOTADO (enlazado: sí)
+  lector.xml: <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="hasta" value="1798238682333" />
+    <string name="app">Messaging</string>
+    <string name="r">anotado</string>
+    <long name="t" value="1798238682666" />
+</map>
+  movimientos: 11000|1798238650893|Bancolombia|1
+22000|1798238675138|Bancolombia|1
+33000|1798238682333|Bancolombia|1
+  avisos: ['android.title=String (Movimiento detectado)', 'android.text=String (Pagaste $33.000 · Exito Laureles · Mercado)', 'android.bigText=String (Pagaste $33.000 · Exito Laureles · Mercado)', 'android.title=String (Plata)', 'android.text=String (Nuevo movimiento detectado)', 'android.title=String (85540)', 'android.text=String (Bancolombia: Compraste $33.000,00 en EXITO LAURELES con tu T.Deb *4321)', 'android.bigText=SpannableString (Bancolombia: Compraste $11.000,00 en EXITO LAURELES con tu T.Deb *4321', 'android.title=String (Serial console enabled)', 'android.text=String (Performance is impacted. To disable, check bootloader.)', 'android.title=String (Physical keyboards configured)', 'android.text=String (Tap to view keyboards)']
+  errores: 
+enlazado antes del SMS: True
+Después de volver a abrirla: ANOTADO (enlazado: sí)
+  lector.xml: <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="hasta" value="1798238696935" />
+    <string name="app">Messaging</string>
+    <string name="r">anotado</string>
+    <long name="t" value="1798238697144" />
+</map>
+  movimientos: 11000|1798238650893|Bancolombia|1
+22000|1798238675138|Bancolombia|1
+33000|1798238682333|Bancolombia|1
+44000|1798238696935|Bancolombia|1
+  avisos: ['android.title=String (85540)', 'android.text=String (Bancolombia: Compraste $44.000,00 en EXITO LAURELES con tu T.Deb *4321)', 'android.bigText=SpannableString (Bancolombia: Compraste $11.000,00 en EXITO LAURELES con tu T.Deb *4321', 'android.title=String (Movimiento detectado)', 'android.text=String (Pagaste $44.000 · Exito Laureles · Mercado)', 'android.bigText=String (Pagaste $44.000 · Exito Laureles · Mercado)', 'android.title=String (Plata)', 'android.text=String (Nuevo movimiento detectado)', 'android.title=String (Movimiento detectado)', 'android.text=String (Pagaste $33.000 · Exito Laureles · Mercado)', 'android.bigText=String (Pagaste $33.000 · Exito Laureles · Mercado)', 'android.title=String (Plata)']
+  errores: 
+permiso conservado: sí · componente apagado: no

@@ -1,0 +1,5 @@
+0.1.39 recién instalada: ANOTADO (enlazado: sí)
+Versión nueva encima, sin abrirla: ANOTADO (enlazado: sí)
+Cerrada a la fuerza por el teléfono: ANOTADO (enlazado: sí)
+Después de volver a abrirla: ANOTADO (enlazado: sí)
+permiso conservado: sí · componente apagado: no
